@@ -488,7 +488,7 @@ function show(v, k) {
           esc(activation.email) +
           "</b></div><p class=authNotice>" +
           esc(activation.error || "OTP belum terkirim.") +
-          "</p><p>Setelah masalah pengiriman diatasi, masuk kembali untuk meminta OTP.</p><p>Batas waktu " +
+          "</p><p>Tunggu satu menit, lalu pilih Masuk untuk meminta OTP lagi.</p><p>Batas waktu " +
           esc(new Date(activation.expires).toLocaleString("id-ID")) +
           ". Setelah itu, daftar kembali.</p>" +
           go("Masuk untuk melanjutkan", "login", "primary") +
@@ -743,7 +743,7 @@ function show(v, k) {
   if (v === "login" && activation?.challenge)
     s += go("Lanjutkan verifikasi email", "verify", "primary");
   if (v === "login" && activation?.pending)
-    s = "<p>Gunakan data pendaftaran untuk melanjutkan verifikasi.</p>" + s;
+    s = "<p>Gunakan kata sandi saat pertama mendaftar di situs ini. Akun lokal di komputer Anda terpisah.</p>" + s;
   if (v === "login") s += go("Belum punya akun? Daftar", "register");
   if (v === "register") s += go("Sudah punya akun? Masuk", "login");
   el(

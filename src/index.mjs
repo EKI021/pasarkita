@@ -1,3 +1,5 @@
+import { connect } from "cloudflare:sockets";
+import { sendGmail } from "./gmail.mjs";
 import { DurableObject } from "cloudflare:workers";
 import crypto from "node:crypto";
 import { promisify } from "node:util";
@@ -40,7 +42,7 @@ export class Market extends DurableObject {
       JSON.stringify({ version: 2, users: [], products: [], orders: [] }),
     );
     this.mail = config(env);
-    this.otp = otpFactory(db, this.mail);
+    this.otp = otpFactory(db, this.mail, sendGmail.bind(null, connect));
   }
 
   async fetch(request) {

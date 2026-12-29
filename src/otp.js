@@ -1,5 +1,5 @@
 const crypto = require("node:crypto");
-module.exports = (db, mail) => {
+module.exports = (db, mail, deliver) => {
 db.exec("CREATE TABLE IF NOT EXISTS otp(id TEXT PRIMARY KEY, email TEXT, profile TEXT, digest TEXT, expires INTEGER, tries INTEGER);CREATE TABLE IF NOT EXISTS otp_last(email TEXT PRIMARY KEY, until INTEGER);CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)");
 const key = () => {
   db.prepare("INSERT OR IGNORE INTO meta VALUES('otp',?)").run(crypto.randomBytes(32).toString("hex"));
@@ -34,22 +34,7 @@ async function send(profile, id = crypto.randomUUID()) {
       "Kode aktivasi PasarKita Anda adalah " +
       code +
       ". Berlaku selama 10 menit. Jangan bagikan kode ini kepada siapa pun. Abaikan email ini jika Anda tidak meminta aktivasi.";
-    const transport = require("nodemailer").createTransport({
-      host: "smtp.gmail.com",
-      port: 465,
-      secure: true,
-      auth: { user: gmail, pass },
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 15000,
-    });
-    const result = await transport.sendMail({
-      from: { name: "PasarKita", address: gmail },
-      to: { address: email },
-      subject: "Aktivasi akun PasarKita",
-      text,
-    });
-    if (!result.accepted?.length) throw Error();
+    await deliver(mail, email, text);
   } catch (e) {
     if (e.safe) throw e;
     if (e.code === "EAUTH")
