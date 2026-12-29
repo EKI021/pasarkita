@@ -39,7 +39,8 @@ export class Market extends DurableObject {
     db.prepare("insert or ignore into market values(1,?)").run(
       JSON.stringify({ version: 2, users: [], products: [], orders: [] }),
     );
-    this.otp = otpFactory(db);
+    this.mail = config(env);
+    this.otp = otpFactory(db, this.mail);
   }
 
   async fetch(request) {
@@ -84,7 +85,7 @@ export class Market extends DurableObject {
   }
 
   async api(request, url) {
-    const db = this.db, ctx = this.ctx, otp = this.otp;
+    const db = this.db, ctx = this.ctx, otp = this.otp, mail = this.mail;
     const secure = url.protocol === "https:";
     const cookie = secure ? "__Host-pasar" : "pasar2",
       opts = { secure, httpOnly: true, sameSite: "Lax", path: "/" };
@@ -156,7 +157,7 @@ async function beginActivation(profile, res) {
     "Ada pendaftaran tertunda. Gunakan email dan kata sandi sebelumnya di menu Masuk.",
   );
   let error = "Layanan pengiriman email belum dikonfigurasi.";
-  if (config().providers.email) {
+  if (mail.providers.email) {
     try {
       return res.json(await otp.send(current));
     } catch (e) {
@@ -174,7 +175,7 @@ async function beginActivation(profile, res) {
   });
 }
     try {
-      const { providers } = config(),
+      const { providers } = mail,
         { googleId } = providers;
       const b = req.body,
         a = b?.action;

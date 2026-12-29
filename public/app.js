@@ -545,8 +545,6 @@ function show(v, k) {
         const intro =
           registering && providers.practice
             ? '<p class="box">Latihan lokal. Gunakan email @example.test dan lihat OTP di terminal. Data hilang saat server berhenti.</p>'
-            : registering && providers.sandbox
-              ? '<p class="authNotice">Pengirim uji Resend hanya menjangkau email pemilik akun Resend.</p>'
               : unavailable
                 ? '<div class="authNotice">Pendaftaran dapat disimpan selama 24 jam. Aktivasi menunggu layanan pengiriman email.' +
                   (providers.googleId
