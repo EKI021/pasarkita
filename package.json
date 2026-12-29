@@ -1,0 +1,19 @@
+{
+  "name": "pasarkita",
+  "version": "2.0.0",
+  "description": "",
+  "scripts": {
+    "build": "node --check public/app.js && node --check src/index.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  },
+  "dependencies": {
+    "nodemailer": "^11.4.1"
+  },
+  "private": true
+}

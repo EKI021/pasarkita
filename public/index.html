@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="id">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><link rel="icon" href="PasarKita-512.png" /><title>
+    PasarKita — Belanja Lokal</title
+  ><link rel="stylesheet" href="style.css" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="PasarKita" />
+  <meta name="theme-color" content="#fff7d8" />
+  <body class="loading">
+    <section id="welcome" aria-label="Selamat datang">
+      <div class="welcomeCard">
+        <div class="welcomeBrand">
+          <img src="icon-192.png" alt="" /> PasarKita
+        </div>
+        <img class="welcomeArt" src="hero.png" alt="" />
+        <div class="welcomeText">
+          <h1>Selamat datang<br />di <span>PasarKita</span></h1>
+          <p>Belanja, buka toko, atau bergabung sebagai kurir.</p>
+          <button class="primary" data-view="login">Masuk</button>
+          <button class="secondary" data-view="register">Daftar akun</button>
+        </div>
+      </div>
+    </section>
+    <header><div id="head"></div></header>
+    <main>
+      <div id="sellerTools"></div>
+      <div id="community"></div>
+      <section id="hero">
+        <div id="copy"></div>
+        <img src="hero.png" alt="Keranjang belanja" />
+      </section>
+      <div class="row">
+        <h2>Kategori Pilihan</h2>
+        <button class="link" data-view="cats">
+          Lihat Semua <i data-lucide="chevron-right"></i>
+        </button>
+      </div>
+      <div id="cats"></div>
+      <div class="row" id="results"></div>
+      <div id="grid"></div>
+      <footer>PasarKita v1.2.0 · Belanja lokal, jualan mudah.</footer>
+    </main>
+    <nav id="mobile"></nav>
+    <dialog id="panel"></dialog>
+    <div id="toast"></div>
+    <script src="lucide.min.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

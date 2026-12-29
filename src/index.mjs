@@ -1,0 +1,563 @@
+import { DurableObject } from "cloudflare:workers";
+import crypto from "node:crypto";
+import { promisify } from "node:util";
+import config from "./auth-config.js";
+import otpFactory from "./otp.js";
+import social from "./social.js";
+import { imageType } from "./image.js";
+import { verifyGoogle } from "./google.js";
+import { openDb } from "./db.js";
+
+const categories = ["buyer", "seller", "courier"];
+const now = Date.now, ttl = 8 * 3600000;
+const derive = promisify(crypto.scrypt);
+const sha = (v) => crypto.createHash("sha256").update(v).digest("hex");
+const SECURITY = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "X-Frame-Options": "DENY",
+  "Strict-Transport-Security": "max-age=31536000",
+};
+
+const check = (ok, msg = "Tindakan tidak tersedia") => {
+  if (!ok) throw Object.assign(new Error(msg), { safe: true });
+};
+const str = (v, n = 100) => {
+  check(
+    typeof v === "string" && v.trim() && v.length <= n,
+    "Periksa kembali isian",
+  );
+  return v.trim();
+};
+const user = (name) => ({ name, shop: "", address: "", cart: {}, fav: [] });
+
+export class Market extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    const db = (this.db = openDb(ctx));
+    db.exec("CREATE TABLE IF NOT EXISTS market(id integer primary key,data text);CREATE TABLE IF NOT EXISTS images(id integer primary key, photo blob);CREATE TABLE IF NOT EXISTS registrations(email TEXT PRIMARY KEY, profile TEXT NOT NULL, expires INTEGER NOT NULL);CREATE TABLE IF NOT EXISTS moments(key TEXT PRIMARY KEY, video INTEGER, size INTEGER);CREATE TABLE IF NOT EXISTS moment_chunks(key TEXT, n INTEGER, data BLOB, PRIMARY KEY(key,n));CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, id INTEGER, expires INTEGER);CREATE TABLE IF NOT EXISTS limits(k TEXT PRIMARY KEY, expires INTEGER, n INTEGER)");
+    db.prepare("insert or ignore into market values(1,?)").run(
+      JSON.stringify({ version: 2, users: [], products: [], orders: [] }),
+    );
+    this.otp = otpFactory(db);
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/photos/")) return this.photo(url.pathname.slice(8));
+    if (url.pathname.startsWith("/moments/")) return this.moment(url.pathname.slice(9), request);
+    if (url.pathname !== "/api" || request.method !== "POST") return new Response("Not found", { status: 404 });
+    return this.api(request, url);
+  }
+
+  photo(id) {
+    const row = this.db.prepare("select photo from images where id=?").get(id);
+    if (!row) return new Response("Not found", { status: 404 });
+    const data = Buffer.from(row.photo);
+    return new Response(data, { headers: { ...SECURITY, "Content-Type": imageType(data) || "application/octet-stream" } });
+  }
+
+  moment(key, request) {
+    const row = this.db.prepare("SELECT * FROM moments WHERE key=?").get(key);
+    if (!row) return new Response("Not found", { status: 404 });
+    const size = row.size;
+    let start = 0, end = size - 1, status = 200;
+    const m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") || "");
+    if (m && (m[1] || m[2])) {
+      start = m[1] ? +m[1] : Math.max(0, size - +m[2]);
+      if (m[1] && m[2]) end = Math.min(+m[2], size - 1);
+      if (start > end) return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + size } });
+      status = 206;
+    }
+    const chunks = this.db
+      .prepare("SELECT n,data FROM moment_chunks WHERE key=? AND n BETWEEN ? AND ? ORDER BY n")
+      .all(key, Math.floor(start / 1048576), Math.floor(end / 1048576));
+    const from = start - chunks[0].n * 1048576;
+    const data = Buffer.concat(chunks.map((c) => Buffer.from(c.data))).subarray(from, from + end - start + 1);
+    const headers = {
+      ...SECURITY,
+      "Content-Type": row.video ? "video/mp4" : imageType(data) || "image/jpeg",
+      "Accept-Ranges": "bytes",
+    };
+    if (status === 206) headers["Content-Range"] = "bytes " + start + "-" + end + "/" + size;
+    return new Response(data, { status, headers });
+  }
+
+  async api(request, url) {
+    const db = this.db, ctx = this.ctx, otp = this.otp;
+    const secure = url.protocol === "https:";
+    const cookie = secure ? "__Host-pasar" : "pasar2",
+      opts = { secure, httpOnly: true, sameSite: "Lax", path: "/" };
+    const headers = new Headers({ ...SECURITY, "Cache-Control": "no-store", "Content-Type": "application/json" });
+    let code = 200;
+    const setCookie = (name, value, maxAge) =>
+      headers.append("Set-Cookie", name + "=" + value + "; Path=/; HttpOnly; SameSite=Lax" + (secure ? "; Secure" : "") + "; Max-Age=" + maxAge);
+    const res = {
+      status(c) { code = c; return this; },
+      json(v) { return new Response(JSON.stringify(v), { status: code, headers }); },
+      cookie(name, value) { setCookie(name, value, ttl / 1000); },
+      clearCookie(name) { setCookie(name, "", 0); },
+    };
+    const req = {
+      ip: request.headers.get("cf-connecting-ip") || "lokal",
+      headers: { cookie: request.headers.get("cookie") },
+    };
+    const limit = (key, max, ms = 60000) => {
+      let c = db.prepare("SELECT * FROM limits WHERE k=? AND expires>?").get(key, now());
+      c = c ? { end: c.expires, n: c.n + 1 } : { end: now() + ms, n: 1 };
+      db.prepare("INSERT OR REPLACE INTO limits VALUES(?,?,?)").run(key, c.end, c.n);
+      return c.n <= max;
+    };
+    if (
+      !(request.headers.get("content-type") || "").startsWith("application/json") ||
+      request.headers.get("x-pasar") !== "1" ||
+      request.headers.get("origin") !== url.origin ||
+      request.headers.get("sec-fetch-site") === "cross-site"
+    )
+      return res.status(403).json({ error: "Permintaan ditolak" });
+    if (!limit("ip:" + req.ip, 240))
+      return res.status(429).json({ error: "Coba lagi dalam satu menit" });
+    let parsed;
+    try {
+      if (+request.headers.get("content-length") > 14 * 1048576) throw 413;
+      const text = await request.text();
+      if (text.length > 14 * 1048576) throw 413;
+      parsed = JSON.parse(text || "{}");
+    } catch (e) {
+      return res.status(e === 413 ? 413 : 400).json({ error: "Periksa format atau ukuran data" });
+    }
+    req.body = parsed;
+    db.prepare("DELETE FROM sessions WHERE expires<=?").run(now());
+    db.prepare("DELETE FROM limits WHERE expires<=?").run(now());
+    const read = () => JSON.parse(db.prepare("select data from market where id=1").get().data);
+    const expireRegistrations = () => db.prepare("DELETE FROM registrations WHERE expires<=?").run(now());
+const pendingRegistration = (email) => {
+  const row = db
+    .prepare("SELECT profile FROM registrations WHERE email=? AND expires>?")
+    .get(email, now());
+  return row ? JSON.parse(row.profile) : null;
+};
+async function beginActivation(profile, res) {
+  const { email } = profile;
+  check(
+    !read().users.some((u) => u.email === email),
+    "Akun sudah aktif. Silakan masuk.",
+  );
+  expireRegistrations();
+  const expires = now() + 86400000;
+  db.prepare("INSERT OR IGNORE INTO registrations VALUES(?,?,?)").run(
+    email,
+    JSON.stringify(profile),
+    expires,
+  );
+  const current = pendingRegistration(email);
+  check(
+    current && current.hash === profile.hash,
+    "Ada pendaftaran tertunda. Gunakan email dan kata sandi sebelumnya di menu Masuk.",
+  );
+  let error = "Layanan pengiriman email belum dikonfigurasi.";
+  if (config().providers.email) {
+    try {
+      return res.json(await otp.send(current));
+    } catch (e) {
+      if (e.status !== 503) throw e;
+      error = e.message;
+    }
+  }
+  return res.status(202).json({
+    pending: true,
+    email,
+    expires: db
+      .prepare("SELECT expires FROM registrations WHERE email=?")
+      .get(email).expires,
+    error,
+  });
+}
+    try {
+      const { providers } = config(),
+        { googleId } = providers;
+      const b = req.body,
+        a = b?.action;
+      check(
+        b &&
+          !Array.isArray(b) &&
+          (!a ||
+            "google verify resend login register logout address shop fav cart product stock checkout chat cancel step review social"
+              .split(" ")
+              .includes(a)),
+      );
+      const token = req.headers.cookie
+        ?.split(/; */)
+        .find((t) => t.startsWith(cookie + "="))
+        ?.slice(cookie.length + 1);
+      const current = () => {
+        const row = token && db.prepare("SELECT id FROM sessions WHERE token=? AND expires>?").get(sha(token), now());
+        return row ? row.id : null;
+      };
+      let id = current(),
+        auth = ["google", "verify", "resend", "login", "register"].includes(a),
+        email,
+        salt,
+        digest,
+        photo;
+      if (a && !auth && a !== "logout" && id === null)
+        return res.status(401).json({ error: "Silakan masuk kembali" });
+      let activation;
+      if (a === "resend") {
+        if (!limit("resend:" + req.ip, 12, 600000))
+          return res.status(429).json({ error: "Tunggu 10 menit." });
+        return res.json(await otp.resend(b.challenge));
+      }
+      if (a === "google") {
+        check(googleId, "Pendaftaran Google belum tersedia.");
+        check(
+          limit("google:" + req.ip, 30, 600000),
+          "Coba lagi dalam 10 menit.",
+        );
+        const registering = b.intent === "register";
+        check(
+          registering ? categories.includes(b.category) : b.intent === "login",
+          "Pilih jenis akun terlebih dahulu.",
+        );
+        let claims;
+        try {
+          claims = await verifyGoogle(str(b.credential, 8192), googleId);
+        } catch {
+          check(false, "Verifikasi Google gagal. Coba lagi.");
+        }
+        check(
+          claims?.email_verified === true && claims.sub && claims.email,
+          "Google belum memverifikasi email ini.",
+        );
+        email = str(claims.email, 254).toLowerCase();
+        check(
+          email.endsWith("@gmail.com") || claims.hd,
+          "Gunakan Gmail atau akun Google Workspace terverifikasi.",
+        );
+        activation = {
+          googleSub: str(claims.sub, 255),
+          email,
+          name: String(claims.name || email.split("@")[0]).slice(0, 40),
+          category: b.category,
+        };
+      } else if (a === "verify") {
+        activation = otp.verify(b.challenge, b.code);
+        email = activation.email;
+      } else if (auth) {
+        email = str(b.email, 254).toLowerCase();
+        if (providers.practice)
+          check(
+            email.endsWith("@example.test"),
+            "Mode latihan hanya menerima alamat @example.test.",
+          );
+        check(
+          /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email) &&
+            typeof b.password === "string" &&
+            b.password.length > 0 &&
+            b.password.length <= 128,
+          "Masukkan email dan kata sandi yang valid.",
+        );
+        if (a === "register")
+          check(
+            [...b.password.trim()].length >= 6 &&
+              /\p{Lu}/u.test(b.password) && /\p{Ll}/u.test(b.password) &&
+              /[0-9]/.test(b.password) && /[\p{P}\p{S}]/u.test(b.password),
+            "Gunakan 6–128 karakter dengan huruf besar, huruf kecil, angka, dan simbol.",
+          );
+        if (
+          !limit("auth:" + req.ip, 20, 600000) ||
+          !limit("mail:" + email, 8, 600000)
+        )
+          return res.status(429).json({ error: "Coba lagi setelah 10 menit" });
+        const pending = pendingRegistration(email);
+        salt =
+          read().users.find((x) => x.email === email)?.salt ||
+          pending?.salt ||
+          crypto.randomUUID();
+        digest = await derive(b.password, salt, 64, {
+          N: 16384,
+          r: 8,
+          p: 5,
+          maxmem: 32 * 1024 * 1024,
+        });
+        const existing = read().users.find((x) => x.email === email);
+        if (a === "register") {
+          check(categories.includes(b.category), "Pilih jenis akun");
+          check(!existing, "Email telah terdaftar. Silakan masuk.");
+          const profile = {
+            name: str(b.name, 40),
+            email,
+            salt,
+            hash: digest.toString("hex"),
+            category: b.category,
+          };
+          if (pending)
+            check(
+              pending.category === b.category,
+              "Pilih jenis akun semula untuk melanjutkan. Gunakan email berbeda untuk akun lain.",
+            );
+          return await beginActivation(profile, res);
+        }
+        if (
+          !existing &&
+          pending &&
+          crypto.timingSafeEqual(Buffer.from(pending.hash, "hex"), digest)
+        )
+          return await beginActivation(pending, res);
+        check(
+          existing?.hash &&
+            crypto.timingSafeEqual(Buffer.from(existing.hash, "hex"), digest),
+          "Email atau kata sandi salah",
+        );
+        if (!existing.verifiedAt)
+          return res.json(await otp.send({ email, legacy: true }));
+      }
+      if (a === "product") {
+        const seller = read().users[id];
+        check(seller?.category === "seller" && seller.shop, "Gunakan akun penjual dengan toko aktif.");
+        check(["string","number"].includes(typeof b.cat) && /^(?:[0-9]|1[01])$/.test(b.cat), "Pilih kategori produk.");
+        check(
+            typeof b.img === "string" &&
+            /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(b.img),
+          "Pilih foto JPG, PNG atau WebP",
+        );
+        let raw = Buffer.from(b.img.split(",")[1], "base64");
+        check(raw.length <= 1800000, "Batas foto 1,8 MB");
+        check(imageType(raw), "Foto tidak valid");
+        photo = raw;
+        check(current() === id);
+      }
+      let media;
+      if(a==="social" && b.op==="publish"){
+        check(limit("media:"+id,10,600000),"Tunggu sebelum mengunggah lagi.");
+        media=await social.upload(b.media,check);
+        check(current()===id);
+      }
+      // No await between BEGIN and COMMIT. Re-read state after password/image processing.
+      let s, users, products, orders, u, community;
+      const allowed = (o) => o.buyer === id || o.owner === id;
+      ctx.storage.transactionSync(() => {
+      s = read();
+      ({ users, products, orders } = s);
+      if (auth) {
+        id = users.findIndex((x) => x.email === email);
+        if (a === "google") {
+          const linked = users.findIndex(
+            (x) => x.googleSub === activation.googleSub,
+          );
+          if (linked >= 0) {
+            check(
+              users[linked].verifiedAt && users[linked].email === email,
+              "Email Google berubah. Hubungi pengelola.",
+            );
+            id = linked;
+          } else {
+            check(
+              id === -1,
+              "Email terdaftar dengan kata sandi. Gunakan metode masuk semula.",
+            );
+            check(
+              b.intent === "register",
+              "Akun Google belum terdaftar. Pilih Daftar dan jenis akun.",
+            );
+            id =
+              users.push({
+                ...user(activation.name),
+                ...activation,
+                verifiedAt: now(),
+              }) - 1;
+          }
+        } else if (activation?.legacy) {
+          check(id >= 0 && !users[id].verifiedAt);
+          users[id].verifiedAt = now();
+          users[id].category = users[id].shop ? "seller" : "buyer";
+        } else if (activation) {
+          check(id === -1, "Email telah aktif. Silakan masuk.");
+          id =
+            users.push({
+              ...user(activation.name),
+              ...activation,
+              verifiedAt: now(),
+            }) - 1;
+        } else check(id >= 0 && users[id].verifiedAt);
+      }
+      if (auth)
+        db.prepare("DELETE FROM registrations WHERE email=?").run(email);
+      if (a === "logout") id = null;
+      u = users[id] || user("Masuk");
+      const p = products[b.id],
+        o = orders.find((o) => o.id === b.id);
+      if (["cart", "fav", "stock"].includes(a))
+        check(Number.isSafeInteger(b.id) && p);
+      if (a === "cart") check([1, -1].includes(b.delta));
+      if (["shop","product"].includes(a)) check(u.category === "seller", "Gunakan akun penjual.");
+      if (a === "shop")
+        check(
+          !u.shop &&
+            !users.some(
+              (x) => x.shop.toLowerCase() === str(b.shop, 45).toLowerCase(),
+            ),
+          "Nama toko sudah digunakan",
+        );
+      if (a === "product" || a === "stock")
+        for (let k of a === "stock" ? ["stock"] : ["stock", "cat", "price"])
+          check(
+            ["string", "number"].includes(typeof b[k]) &&
+              /^\d{1,10}$/.test(b[k]),
+          );
+      if (a === "product")
+        db.prepare("insert into images values(?,?)").run(
+          products.length,
+          photo,
+        );
+      if (a === "checkout") {
+        check(b.method === "COD");
+        if (b.cart !== JSON.stringify(u.cart))
+          throw Object.assign(
+            new Error("Keranjang berubah. Muat ulang halaman."),
+            { safe: true, status: 409 },
+          );
+      }
+      if (a === "address") u.address = str(b.address, 240);
+      if (a === "shop" && !u.shop) u.shop = str(b.shop, 45);
+      if (a === "fav")
+        u.fav = u.fav.includes(p.id)
+          ? u.fav.filter((x) => x !== p.id)
+          : [...u.fav, p.id];
+      if (a === "cart") {
+        check(p.owner !== id, "Gunakan akun pembeli untuk produk sendiri");
+        let qty = (u.cart[p.id] || 0) + (b.delta === 1 ? 1 : -1);
+        check(qty <= p.stock || b.delta === -1, "Stok tidak cukup");
+        if (qty > 0) u.cart[p.id] = qty;
+        else delete u.cart[p.id];
+      }
+      if (a === "product") {
+        check(
+          u.shop &&
+            Number.isInteger(+b.price) &&
+            +b.price > 0 &&
+            +b.price <= 1e9 &&
+            Number.isInteger(+b.stock) &&
+            +b.stock > 0 &&
+            +b.stock <= 999 &&
+            +b.cat >= 0 &&
+            +b.cat < 12,
+        );
+        products.push({
+          id: products.length,
+          owner: id,
+          name: str(b.name, 70),
+          price: +b.price,
+          stock: +b.stock,
+          img: "/photos/" + products.length,
+          cat: +b.cat,
+          desc: str(b.desc, 800),
+        });
+      }
+      if (a === "stock") {
+        check(
+          p.owner === id &&
+            Number.isInteger(+b.stock) &&
+            +b.stock >= 0 &&
+            +b.stock <= 999,
+        );
+        if (b.mode === "increase") {
+          check(+b.stock > 0 && p.stock + Number(b.stock) <= 999, "Jumlah tambahan minimal 1 dan total maksimal 999 unit.");
+          p.stock += Number(b.stock);
+        } else p.stock = +b.stock;
+      }
+      if (a === "checkout") {
+        u.address = str(b.address, 240);
+        let groups = {};
+        for (let [key, qty] of Object.entries(u.cart)) {
+          let { img, ...item } = products[key];
+          check(item.stock >= qty, "Stok berubah, periksa keranjang");
+          products[key].stock -= qty;
+          (groups[item.owner] ??= []).push({ ...item, qty });
+        }
+        if (!Object.keys(groups).length)
+          throw Object.assign(new Error("Keranjang sudah kosong"), {
+            safe: true,
+            status: 409,
+          });
+        for (let [owner, items] of Object.entries(groups))
+          orders.unshift({
+            id: 1001 + orders.length,
+            owner: +owner,
+            buyer: id,
+            items,
+            address: u.address,
+            method: "COD",
+            total: items.reduce((x, i) => x + i.qty * i.price, 0),
+            times: [now()],
+            messages: [],
+          });
+        u.cart = {};
+      }
+      if (["step", "chat", "cancel", "review"].includes(a)) {
+        check(o && allowed(o));
+        let n = o.times.length;
+        if (a === "chat")
+          o.messages.push({ name: u.name, text: str(b.text, 500) });
+        if (a === "cancel") {
+          check(n === 1 && id === o.buyer && !o.cancel);
+          o.cancel = true;
+          o.items.forEach((i) => (products[i.id].stock += i.qty));
+        }
+        if (a === "step") {
+          check(
+            !o.cancel &&
+              n === b.n &&
+              (n <= 2
+                ? id === o.owner
+                : n <= 4
+                  ? id === o.owner
+                  : n === 5 && id === o.buyer),
+          );
+          o.times.push(now());
+        }
+        if (a === "review") {
+          check(n === 6 && id === o.buyer && !o.review);
+          o.review = str(b.review, 300);
+        }
+      }
+      community=social.apply({s,id,b,media,db,check,str,limit});
+      if (a)
+        db.prepare("update market set data=? where id=1").run(
+          JSON.stringify(s),
+        );
+      });
+      if (auth || a === "logout") {
+        if (token) db.prepare("DELETE FROM sessions WHERE token=?").run(sha(token));
+        if (auth) {
+          const t = crypto.randomBytes(32).toString("hex");
+          db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(sha(t), id, now() + ttl);
+          res.cookie(cookie, t, { ...opts, maxAge: ttl });
+        } else res.clearCookie(cookie, opts);
+      }
+      const { hash, googleSub, salt: privateSalt, ...profile } = u;
+      return res.json({
+        id,
+        u: profile,
+        community,canIncreaseStock: true,
+        providers,
+        products: products.map((p) => ({ ...p, shop: users[p.owner].shop })),
+        orders: orders.filter(allowed),
+      });
+    } catch (e) {
+      if (!e.safe) console.error(e);
+      return res
+        .status(e.safe ? e.status || 400 : 500)
+        .json({ error: e.safe ? e.message : "Gagal memproses permintaan" });
+    }
+  }
+}
+
+export default {
+  fetch(request, env) {
+    const { pathname } = new URL(request.url);
+    if (pathname === "/api" || pathname.startsWith("/photos/") || pathname.startsWith("/moments/"))
+      return env.MARKET.get(env.MARKET.idFromName("utama"), { locationHint: "apac" }).fetch(request);
+    return env.ASSETS.fetch(request);
+  },
+};
