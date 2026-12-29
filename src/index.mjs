@@ -328,7 +328,7 @@ async function beginActivation(profile, res) {
         check(raw.length <= 1800000, "Batas foto 1,8 MB");
         check(imageType(raw), "Foto tidak valid");
         photo = raw;
-        check(current() === id);
+        check(current() === id, "Sesi berakhir. Silakan masuk kembali.");
       }
       let media;
       if(a==="social" && b.op==="publish"){
@@ -402,17 +402,12 @@ async function beginActivation(profile, res) {
             ),
           "Nama toko sudah digunakan",
         );
-      if (a === "product" || a === "stock")
-        for (let k of a === "stock" ? ["stock"] : ["stock", "cat", "price"])
-          check(
-            ["string", "number"].includes(typeof b[k]) &&
-              /^\d{1,10}$/.test(b[k]),
-          );
-      if (a === "product")
-        db.prepare("insert into images values(?,?)").run(
-          products.length,
-          photo,
-        );
+      if (a === "stock" || a === "product") {
+        const min = a === "stock" ? 0 : 1;
+        check(["number","string"].includes(typeof b.stock) &&
+          /^\d{1,3}$/.test(b.stock) && +b.stock >= min,
+          "Stok harus berupa bilangan bulat " + min + "–999 unit.");
+      }
       if (a === "checkout") {
         check(b.method === "COD");
         if (b.cart !== JSON.stringify(u.cart))
@@ -435,26 +430,23 @@ async function beginActivation(profile, res) {
         else delete u.cart[p.id];
       }
       if (a === "product") {
-        check(
-          u.shop &&
-            Number.isInteger(+b.price) &&
-            +b.price > 0 &&
-            +b.price <= 1e9 &&
-            Number.isInteger(+b.stock) &&
-            +b.stock > 0 &&
-            +b.stock <= 999 &&
-            +b.cat >= 0 &&
-            +b.cat < 12,
-        );
+        const amount = typeof b.price === "string" ? b.price.trim() : b.price;
+        const price = typeof amount === "number" ? amount :
+          typeof amount === "string" && /^(?:\d{1,10}|[1-9]\d{0,2}(?:\.\d{3}){1,3})$/.test(amount)
+            ? Number(amount.replaceAll(".", "")) : NaN;
+        check(Number.isInteger(price) && price > 0 && price <= 1e9,
+          "Harga harus Rp1–Rp1.000.000.000. Contoh 10000 atau 10.000.");
+        const name = str(b.name, 70), desc = str(b.desc, 800);
+        db.prepare("insert into images values(?,?)").run(products.length, photo);
         products.push({
           id: products.length,
           owner: id,
-          name: str(b.name, 70),
-          price: +b.price,
+          name,
+          price,
           stock: +b.stock,
           img: "/photos/" + products.length,
           cat: +b.cat,
-          desc: str(b.desc, 800),
+          desc,
         });
       }
       if (a === "stock") {

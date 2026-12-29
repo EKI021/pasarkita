@@ -641,7 +641,7 @@ function show(v, k) {
           '<fieldset class="pickCat"><legend>Kategori produk</legend><div>' +
           cats.map((c,i) => `<label><input type="radio" name="cat" value="${i}" required ${cat === i ? "checked" : ""}><img alt="" src="c${i}.png">${c}</label>`).join("") +
           "</div></fieldset>" +
-          field("price", "Harga (Rp)", "number") +
+          '<label>Harga (Rp)<input required type="text" inputmode="numeric" name="price" placeholder="Contoh 10.000 atau 10000"></label>' +
           '<label>Stok awal (1–999 unit)<input required type="number" name="stock" min="1" max="999"></label>' +
           field("img", "Foto JPG, PNG, WebP hingga 2 MB", "file") +
           "Deskripsi<textarea required name=desc></textarea>",

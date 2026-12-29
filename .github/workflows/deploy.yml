@@ -23,8 +23,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Test Gmail OTP
-        run: node --test gmail.test.cjs
+      - name: Test Gmail OTP and product publishing
+        run: node --test gmail.test.cjs product.test.cjs
 
       - name: Deploy to Cloudflare Workers
         uses: cloudflare/wrangler-action@v3
