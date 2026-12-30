@@ -68,7 +68,7 @@ const $ = (id) => document.getElementById(id),
     "Sembako",
   ],
   statusList = [
-    "Pesanan masuk",
+    "Pesanan dibuat",
     "Sedang dikemas",
     "Siap dijemput",
     "Diambil kurir",
@@ -159,7 +159,8 @@ async function api(action, data = {}, dest, k) {
     return show("login");
   if (["verify", "resend"].includes(action))
     data.challenge = activation?.challenge;
-  if (action === "checkout") data.cart = JSON.stringify(u.cart);
+  orderRevision++;
+  if (action === "quote") data.cart = JSON.stringify(u.cart);
   try {
     let r = await fetch("/api", {
         method: "POST",
@@ -172,6 +173,12 @@ async function api(action, data = {}, dest, k) {
       return;
     }
     if (!r.ok) throw Error(d.error || "Gagal memproses data");
+    orderRevision++;
+    if(action==="quote"){
+      checkoutDraft={...data,...d};
+      return show("confirmOrder");
+    }
+    if(action==="logout"||action==="checkout")checkoutDraft=null;
     if (d.challenge) d.retryAt = Date.now() + 60000;
     if (d.pending || d.challenge) {
       activation = d;
@@ -248,7 +255,7 @@ function render() {
     "head",
     `<div class=bar><button id=logo data-view="home"><img alt="" width=36 style="border-radius:10px" src="PasarKita-512.png">PasarKita</button>
 <form class=search><input name=q type=search placeholder="Cari produk, kategori, atau toko..." value="${esc(filter)}"><button aria-label=Cari>${I("search")}</button></form>
-<button aria-label=Favorit data-view="fav">${I("heart")}</button><button aria-label=Notifikasi data-view="alerts">${I("bell")}${orders.some((o) => !o.cancel && o.times.length < 6) ? "<span class=badge>!</span>" : ""}</button><button aria-label=Keranjang data-view="cart">${I("shopping-cart")}${count ? "<span class=badge>" + count + "</span>" : ""}</button>
+<button aria-label=Favorit data-view="fav">${I("heart")}</button><button aria-label=Notifikasi data-view="alerts">${I("bell")}${orders.some((o) => o.offer || (!o.cancel && o.times.length < 6)) ? "<span class=badge>!</span>" : ""}</button><button aria-label=Keranjang data-view="cart">${I("shopping-cart")}${count ? "<span class=badge>" + count + "</span>" : ""}</button>
 ${id === null ? go("Masuk", "login", "primary") : go("<b>" + esc(u.name.slice(0, 1).toUpperCase()) + "</b><span>" + esc(u.name.split(" ")[0].slice(0, 12)) + "</span>" + I("chevron-down"), "account", "avatar")}</div>
 <div class="flex sub">${go(I("map-pin") + "Kirim ke <b>" + esc(u.address.slice(0, 22) || "Pilih alamat") + "</b>" + I("chevron-down"), "address")}${go(I("package") + "Pesanan Saya", "orders", "push")}${go(I("store") + (u.shop ? "Toko Saya" : "Mulai Berjualan"), "seller")}</div>`,
   );
@@ -332,15 +339,19 @@ async function submitForm(e, a, d, k) {
       data.media=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>resolve("");reader.readAsDataURL(file)});
     }
   }
+  if(a==="dispatch"&&!data.img?.size)delete data.img;
+  if(a==="dispatch"&&data.img&&data.removeQR)return el("error","Batalkan pilihan Hapus QRIS untuk mengganti gambar.");
   if (data.img) {
     if (data.img.size > 2000000) return el("error", "Maksimal 2 MB");
     data.img = await shrink(data.img, 1200);
     if (!data.img) return el("error", "Foto tidak valid.");
     data.img = await new Promise((resolve) => {
       let r = new FileReader();
+      r.onerror = () => resolve("");
       r.onload = () => resolve(r.result);
       r.readAsDataURL(data.img);
     });
+    if(!data.img)return el("error","Foto tidak terbaca.");
   }
   if (k !== undefined) data.id = k;
   const submit = e.target.querySelector("button.primary");
@@ -372,7 +383,7 @@ function show(v, k) {
   let t = "",
     s = "",
     p = products[k],
-    o = orders.find((x) => x.id === k),
+    o = orders.find((x) => x.id === k&&!x.offer),
     cart = Object.keys(u.cart).map((x) => products[x]),
     total = cart.reduce((n, p) => n + p.price * u.cart[p.id], 0);
   switch (v) {
@@ -445,20 +456,18 @@ function show(v, k) {
         : "Keranjang masih kosong";
       break;
     case "checkout":
-      t = "Checkout";
-      s =
-        cart.map((p) => item(p, "× " + u.cart[p.id])).join("") +
-        "<div class=box>Kurir toko · Gratis ongkir<br>Total <b>" +
-        rp(total) +
-        "</b></div>" +
-        form(
-          "checkout",
-          field("address", "Nama penerima & alamat", "text", u.address) +
-            "Pembayaran<select name=method><option>COD</option></select>Bayar langsung kepada penjual saat barang diterima. Alamat dibagikan dengan toko terkait.",
-          "Buat Pesanan",
-          "orders",
-        );
+      t="Checkout";
+      s=cart.map(p=>item(p,"× "+u.cart[p.id])).join("")+
+        '<div class="box">Subtotal '+rp(total)+'<br>Ongkir Rp2.000 per 2 km per toko, dibulatkan ke atas. Minimum Rp2.000.</div>'+
+        form("quote",field("address","Nama penerima & alamat","text",checkoutDraft?.address||u.address)+
+          positionField("destination","Koordinat tujuan",checkoutDraft?.destination)+
+          '<label>Pembayaran<select name="method"><option>COD</option><option>QRIS</option><option>Transfer</option></select></label>'+
+          '<small>Alamat dan koordinat dibagikan kepada toko dan kurir yang mengambil tugas.</small>',"Hitung ongkir","confirmOrder");
       break;
+    case "confirmOrder":
+      t="Periksa pesanan"; s=checkoutDetails();break;
+    case "dispatch":
+      t="Pengiriman & pembayaran";s=merchantSettings();break;
     case "account":
       t = esc(u.name);
       s =
@@ -471,9 +480,9 @@ function show(v, k) {
         " · Terverifikasi" +
         "</div>" +
         (u.category === "courier"
-          ? "<p>Akun kurir aktif. Penugasan pengiriman belum tersedia.</p>"
+          ? courierSummary()
           : "") +
-        (network?navSocial():"")+go("Pesanan", "orders", "primary") +
+        (network?navSocial():"")+go(u.category==="courier"?"Cari tugas pengiriman":"Pesanan", "orders", "primary") +
         (u.category === "seller" ? go("Kelola toko", "seller") + " · " : "") +
         go("Alamat", "address") +
         "<hr>" +
@@ -593,10 +602,11 @@ function show(v, k) {
       {
         const mine = products.filter(x => x.owner === id).reverse();
         const sales = orders.filter(x => x.owner === id && x.times.length === 6)
-          .reduce((n,x) => n + x.total, 0);
+          .reduce((n,x) => n + x.total - (x.fee||0), 0);
         s = `<div class="inventory">
           <div class="invSales"><div>Penjualan selesai<strong>${rp(sales)}</strong></div>
-          ${go("Pesanan toko", "orders")}</div>
+          ${go("Pesanan toko · "+orders.filter(x=>x.owner===id&&!x.cancel&&x.times.length<6).length, "orders")}</div>
+          ${go(u.pickup?"Pengiriman & pembayaran":"Atur titik jemput agar produk bisa dipesan","dispatch","stockBtn")}
           ${go("+ Tambah Produk", "add", "primary")}
           <h3>Produk dan stok <small>${mine.length}</small></h3>
           ${mine.map(x => `<article class="invCard">
@@ -651,40 +661,16 @@ function show(v, k) {
       break;
     case "alerts":
     case "orders":
-      t = v === "alerts" ? "Notifikasi" : "Pesanan";
-      s =
-        orders
-          .map(
-            (x) =>
-              "<div class=box>#PK" +
-              x.id +
-              " · " +
-              state(x) +
-              "<br>" +
-              esc(x.items[0].name) +
-              " · " +
-              rp(x.total) +
-              "<br>" +
-              B("Lacak & lihat detail →", () => show("track", x.id)) +
-              "</div>",
-          )
-          .join("") || empty;
+      t = v === "alerts" ? "Notifikasi" : u.category==="courier"?"Tugas pengiriman":"Pesanan";
+      s = B("Perbarui",()=>api(undefined,{},v),"link")+
+        (v==="alerts"?[...new Set(network.messages.filter(m=>m.to===id).reverse().map(m=>m.from))].map(i=>B("Pesan dari "+nick(i),()=>show("dm",i),"link")).join(""):"")+
+        orderList();
       break;
     case "track":
       if (!o) return show("orders");
       t = "Pesanan #PK" + k;
       let n = o.times.length;
-      s =
-        "<div class=box><b>" +
-        state(o) +
-        "</b><br>Kurir toko · " +
-        esc(o.address) +
-        "<br>" +
-        o.method +
-        " · " +
-        rp(o.total) +
-        "</div>" +
-        (o.cancel ? "" : route(n)) +
+      s = trackInfo(o) +
         o.items.map((i) => item(products[i.id], "× " + i.qty)).join("") +
         "<h3>Riwayat pengiriman</h3>" +
         o.times
@@ -701,21 +687,22 @@ function show(v, k) {
       if (
         !o.cancel &&
         n < 6 &&
-        (n <= 2 ? id === o.owner : n <= 4 ? id === o.owner : id === o.buyer)
+        (o.method==="COD"||o.payment==="paid") &&
+        (n <= 2 ? id === o.owner : n <= 4 ? id === o.courier : id === o.buyer)
       )
         s += B(
           [
             "",
             "Kemas pesanan",
-            "Siap dijemput",
+            "Cari kurir",
             "Konfirmasi diambil",
             "Mulai antar",
-            "Konfirmasi diterima",
+            o.method==="COD"?"Sudah bayar & terima":"Konfirmasi diterima",
           ][n],
           () => api("step", { id: k, n }, "track", k),
           "primary",
         );
-      if (!o.cancel && n === 1 && id === o.buyer)
+      if (!o.cancel && n === 1 && id === o.buyer && (!o.payment||["waiting","cod"].includes(o.payment)))
         s += B("Batalkan pesanan", () => api("cancel", { id: k }, "track", k));
       if(n===6 && !o.cancel && o.buyer===id && network)
         s+=o.items.map(x=>B("★ Nilai produk · "+esc(x.name),()=>show("detail",x.id),"link")).join("<br>");
@@ -734,9 +721,9 @@ function show(v, k) {
       s +=
         "<h3>Chat pesanan</h3>" +
         o.messages
-          .map((m) => "<p>" + esc(m.name) + " · " + esc(m.text) + "</p>")
+          .map((m) => "<p>" + esc(m.name) + " · " + messageBody(m.text) + "</p>")
           .join("") +
-        form("chat", field("text", "Pesan"), "Kirim", "track", k) +
+        (o.cancel?"":shareTools(false,k)+form("chat", field("text", "Pesan"), "Kirim", "track", k)) +
         go("Semua pesanan", "orders");
       break;
   }
@@ -753,11 +740,12 @@ function show(v, k) {
       "</h2>" +
       B(I("x"), () => $("panel").close(), "push") +
       "</div>" +
-      s +
+      '<div id="orderNotice" role="status"></div>' + s +
       "<p id=error></p>",
   );
   icons();
   $("panel").showModal();
+  if(v==="checkout"&&checkoutDraft)$("panel").querySelector("select").value=checkoutDraft.method;
   updateCountdown();
   const target = $("googleButton");
   if (target) {
@@ -876,7 +864,7 @@ function conversation(kind,i,full=true){
     const avg=ratings.length?(ratings.reduce((n,r)=>n+r.stars,0)/ratings.length).toFixed(1)+" / 5":"Belum ada nilai";
     html+='<details class="reviews"><summary>★ '+avg+" · "+ratings.length+" ulasan</summary>"+
       ratings.map(r=>'<p>'+person(r.author)+' <span class="gold">'+"★".repeat(r.stars)+'</span><br>'+esc(r.text)+'</p>').join("")+"</details>";
-    if(orders.some(o=>o.buyer===id&&!o.cancel&&o.times.length===6&&o.items.some(x=>x.id===i))){
+    if(orders.some(o=>!o.offer&&o.buyer===id&&!o.cancel&&o.times.length===6&&o.items.some(x=>x.id===i))){
       html+='<details class="reviews"><summary>'+ (ratings.some(r=>r.author===id)?"Ubah ulasan":"Beri ulasan")+"</summary>"+
         write("rate",'<label>Nilai produk<select required name="stars"><option value="">Pilih bintang</option>'+[5,4,3,2,1].map(n=>'<option value="'+n+'">'+"★".repeat(n)+" · "+n+"</option>").join("")+"</select></label>","Simpan ulasan")+"</details>";
     }
@@ -918,8 +906,8 @@ function socialScreen(v,k){
   }
   if(v==="dm"){
     return ["Pesan · "+nick(k),html+B("Muat pesan baru",()=>api(undefined,{},"dm",k),"link")+
-      '<div id="messages">'+network.messages.filter(m=>m.from===k||m.to===k).map(m=>'<div class="bubble '+(m.from===id?"mine":"")+'">'+esc(m.text)+'<br><small>'+when(m.time)+'</small></div>').join("")+"</div>"+
-      form("social",'<input type="hidden" name="op" value="message"><input type="hidden" name="peer" value="'+k+'"><input required name="text" maxlength="500" placeholder="Pesan pribadi…">',"Kirim pesan","dm",k)];
+      '<div id="messages">'+network.messages.filter(m=>m.from===k||m.to===k).map(m=>'<div class="bubble '+(m.from===id?"mine":"")+'">'+messageBody(m.text)+'<br><small>'+when(m.time)+'</small></div>').join("")+"</div>"+
+      shareTools(true,k)+form("social",'<input type="hidden" name="op" value="message"><input type="hidden" name="peer" value="'+k+'"><input required name="text" maxlength="500" placeholder="Pesan pribadi…">',"Kirim pesan","dm",k)];
   }
   if(v==="profile"){
     title=nick(k);
@@ -933,40 +921,5 @@ function socialScreen(v,k){
 }
 
 init();
-function route(n) {
-  let x = [0, 26, 26, 60, 122, 234, 330][n];
-  return `<div class=route><svg viewBox="0 0 360 105" style="width:100%;height:auto"><path stroke="#fff" stroke-width="10" d="M0 60H360M88 0V105M214 0V105M280 0V105M0 15L360 90"/><path d="M26 60H330" stroke="#abc6b4" stroke-width="5" stroke-dasharray="7 4"/><path d="M26 60H${x}" stroke="#008955" stroke-width="5"/><circle cx="${x}" cy="60" r="11" fill="#008955" stroke="white" stroke-width="4"/><text x="10" y="93">Toko</text><text x="299" y="93">Tujuan</text><text x="${Math.min(x, 304)}" text-anchor="middle" y="35" fill="#006940" font-weight="bold">${n < 3 ? "Asal" : n < 5 ? "Kurir" : "Tiba"}</text></svg><small>Ilustrasi progres berdasarkan status · Tanpa GPS</small></div>`;
-}
-setInterval(async () => {
-  if (
-    !["orders", "alerts", "track"].includes(view) ||
-    !$("panel").open ||
-    document.hidden ||
-    $("panel").querySelector("input:focus") ||
-    Array.from($("panel").querySelectorAll("input")).some((i) => i.value)
-  )
-    return;
-  let v = view,
-    k = key;
-  try {
-    let d = await (
-      await fetch("/api", {
-        method: "POST",
-        headers: { "X-Pasar": "1", "Content-Type": "application/json" },
-        body: "{}",
-      })
-    ).json();
-    if (
-      v === view &&
-      k === key &&
-      $("panel").open &&
-      d.id === id &&
-      JSON.stringify(d.orders) !== JSON.stringify(orders) &&
-      !$("panel").querySelector("input:focus") &&
-      !Array.from($("panel").querySelectorAll("input")).some((i) => i.value)
-    ) {
-      orders = d.orders;
-      show(v, k);
-    }
-  } catch {}
-}, 5000);
+setInterval(refreshOrders, 8000);
+document.addEventListener("visibilitychange",refreshOrders);

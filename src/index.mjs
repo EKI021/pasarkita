@@ -1,3 +1,4 @@
+import { delivery, visibleOrders } from "./delivery.mjs";
 import { connect } from "cloudflare:sockets";
 import { sendGmail } from "./gmail.mjs";
 import { DurableObject } from "cloudflare:workers";
@@ -185,7 +186,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "google verify resend login register logout address shop fav cart product stock checkout chat cancel step review social"
+            "google verify resend login register logout address shop fav cart product stock dispatch quote pay approve reject claim settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -337,8 +338,8 @@ async function beginActivation(profile, res) {
         check(current()===id);
       }
       // No await between BEGIN and COMMIT. Re-read state after password/image processing.
-      let s, users, products, orders, u, community;
-      const allowed = (o) => o.buyer === id || o.owner === id;
+      let s, users, products, orders, u, community, quote;
+
       ctx.storage.transactionSync(() => {
       s = read();
       ({ users, products, orders } = s);
@@ -388,8 +389,7 @@ async function beginActivation(profile, res) {
         db.prepare("DELETE FROM registrations WHERE email=?").run(email);
       if (a === "logout") id = null;
       u = users[id] || user("Masuk");
-      const p = products[b.id],
-        o = orders.find((o) => o.id === b.id);
+      const p = products[b.id];
       if (["cart", "fav", "stock"].includes(a))
         check(Number.isSafeInteger(b.id) && p);
       if (a === "cart") check([1, -1].includes(b.delta));
@@ -407,14 +407,6 @@ async function beginActivation(profile, res) {
         check(["number","string"].includes(typeof b.stock) &&
           /^\d{1,3}$/.test(b.stock) && +b.stock >= min,
           "Stok harus berupa bilangan bulat " + min + "–999 unit.");
-      }
-      if (a === "checkout") {
-        check(b.method === "COD");
-        if (b.cart !== JSON.stringify(u.cart))
-          throw Object.assign(
-            new Error("Keranjang berubah. Muat ulang halaman."),
-            { safe: true, status: 409 },
-          );
       }
       if (a === "address") u.address = str(b.address, 240);
       if (a === "shop" && !u.shop) u.shop = str(b.shop, 45);
@@ -461,67 +453,15 @@ async function beginActivation(profile, res) {
           p.stock += Number(b.stock);
         } else p.stock = +b.stock;
       }
-      if (a === "checkout") {
-        u.address = str(b.address, 240);
-        let groups = {};
-        for (let [key, qty] of Object.entries(u.cart)) {
-          let { img, ...item } = products[key];
-          check(item.stock >= qty, "Stok berubah, periksa keranjang");
-          products[key].stock -= qty;
-          (groups[item.owner] ??= []).push({ ...item, qty });
-        }
-        if (!Object.keys(groups).length)
-          throw Object.assign(new Error("Keranjang sudah kosong"), {
-            safe: true,
-            status: 409,
-          });
-        for (let [owner, items] of Object.entries(groups))
-          orders.unshift({
-            id: 1001 + orders.length,
-            owner: +owner,
-            buyer: id,
-            items,
-            address: u.address,
-            method: "COD",
-            total: items.reduce((x, i) => x + i.qty * i.price, 0),
-            times: [now()],
-            messages: [],
-          });
-        u.cart = {};
-      }
-      if (["step", "chat", "cancel", "review"].includes(a)) {
-        check(o && allowed(o));
-        let n = o.times.length;
-        if (a === "chat")
-          o.messages.push({ name: u.name, text: str(b.text, 500) });
-        if (a === "cancel") {
-          check(n === 1 && id === o.buyer && !o.cancel);
-          o.cancel = true;
-          o.items.forEach((i) => (products[i.id].stock += i.qty));
-        }
-        if (a === "step") {
-          check(
-            !o.cancel &&
-              n === b.n &&
-              (n <= 2
-                ? id === o.owner
-                : n <= 4
-                  ? id === o.owner
-                  : n === 5 && id === o.buyer),
-          );
-          o.times.push(now());
-        }
-        if (a === "review") {
-          check(n === 6 && id === o.buyer && !o.review);
-          o.review = str(b.review, 300);
-        }
-      }
+      quote=delivery({s,id,b,db,check,str,now});
+      if(quote)return;
       community=social.apply({s,id,b,media,db,check,str,limit});
       if (a)
         db.prepare("update market set data=? where id=1").run(
           JSON.stringify(s),
         );
       });
+      if(quote)return res.json(quote);
       if (auth || a === "logout") {
         if (token) db.prepare("DELETE FROM sessions WHERE token=?").run(sha(token));
         if (auth) {
@@ -537,7 +477,7 @@ async function beginActivation(profile, res) {
         community,canIncreaseStock: true,
         providers,
         products: products.map((p) => ({ ...p, shop: users[p.owner].shop })),
-        orders: orders.filter(allowed),
+        orders: visibleOrders(orders,id,users),
       });
     } catch (e) {
       if (!e.safe) console.error(e);

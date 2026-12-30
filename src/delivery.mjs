@@ -1,0 +1,118 @@
+import {imageType} from "./image.js";
+import crypto from "node:crypto";
+
+export function point(value,check){
+  const parts=typeof value==="string"?value.trim().split(","):[];
+  check(parts.length===2&&parts.every(v=>/^-?\d{1,3}(\.\d+)?$/.test(v.trim()))&&
+    Math.abs(+parts[0])<=90&&Math.abs(+parts[1])<=180,"Isi koordinat lintang, bujur dari GPS atau Google Maps.");
+  return parts.map(v=>Number(v).toFixed(6)).join(",");
+}
+export function fare(start,end){
+  const [a,b]=start.split(",").map(Number),[c,d]=end.split(",").map(Number);
+  const rad=Math.PI/180;
+  const h=Math.sin((a-c)*rad/2)**2+Math.cos(a*rad)*Math.cos(c*rad)*Math.sin((b-d)*rad/2)**2;
+  const meters=Math.ceil(12742000*Math.asin(Math.min(1,Math.sqrt(h))));
+  return {meters,fee:Math.max(1,Math.ceil(meters/2000))*2000};
+}
+export function delivery({s,id,b,db,check,str,now}){
+  const {users,products,orders}=s,u=users[id],a=b.action;
+  if(a==="dispatch"){
+    check(u.category==="seller"&&u.shop,"Buka toko terlebih dahulu.");
+    u.pickup=point(b.pickup,check);
+    u.bank=b.bank?.trim()?str(b.bank,150):"";
+    if(b.removeQR) delete u.qris;
+    if(b.img){
+      check(typeof b.img==="string"&&b.img.length<2500000,"Ukuran QRIS terlalu besar.");
+      const data=Buffer.from(b.img.split(",")[1]||"","base64");
+      check(imageType(data)&&data.length<1000000,"Unggah foto QRIS valid di bawah 1 MB.");
+      const key=crypto.randomUUID();
+      db.prepare("INSERT INTO moments VALUES(?,?,?)").run(key,0,data.length);
+      db.prepare("INSERT INTO moment_chunks VALUES(?,?,?)").run(key,0,data);
+      u.qris=key;
+    }
+  }
+  if(a==="checkout"||a==="quote"){
+    check(b.cart===JSON.stringify(u.cart),"Keranjang berubah. Muat ulang halaman.");
+    const destination=point(b.destination,check),address=str(b.address,240);
+    const groups=new Map();
+    for(const [key,qty] of Object.entries(u.cart)){
+      const {img,...p}=products[key],seller=users[p.owner];
+      check(seller.pickup,"Toko "+seller.shop+" belum mengatur titik jemput. Hubungi penjual.");
+      check(p.stock>=qty,"Stok berubah. Periksa keranjang.");
+      check(["COD","QRIS","Transfer"].includes(b.method),"Pilih metode pembayaran.");
+      const target=b.method==="QRIS"?seller.qris:b.method==="Transfer"?seller.bank:"COD";
+      check(target,"Metode belum tersedia di "+seller.shop+". Pilih COD atau hubungi toko.");
+      if(!groups.has(p.owner))groups.set(p.owner,{owner:p.owner,shop:seller.shop,pickup:seller.pickup,
+        destination,address,method:b.method,target,...fare(seller.pickup,destination),total:0,items:[]});
+      const row=groups.get(p.owner);
+      row.items.push({...p,qty});
+      row.total+=p.price*qty;
+    }
+    check(groups.size,"Keranjang kosong.");
+    const rows=[...groups.values()];
+    for(const row of rows)row.total+=row.fee;
+    const signature=crypto.createHash("sha256").update(JSON.stringify(rows)).digest("hex");
+    if(a==="quote")return {signature,rows:rows.map(({shop,meters,fee,total})=>({shop,meters,fee,total}))};
+    check(signature===b.signature,"Rincian berubah. Hitung ulang ongkir.");
+    for(const row of rows){
+      for(const item of row.items)products[item.id].stock-=item.qty;
+      orders.unshift({...row,id:1001+orders.length,buyer:id,payment:b.method==="COD"?"cod":"waiting",times:[now()],messages:[]});
+    }
+    u.address=address;
+    u.cart={};
+  }
+  if(!["settle","pay","approve","reject","claim","step","chat","cancel","review"].includes(a))return;
+  const o=orders.find(v=>v.id===b.id);
+  check(o&&!o.cancel,"Pesanan tidak tersedia.");
+  const n=o.times.length,buyer=id===o.buyer,seller=id===o.owner,courier=id===o.courier;
+  if(a==="claim"){
+    check(u.category==="courier"&&!buyer&&!seller&&[3,4].includes(n)&&o.courier==null,"Tugas sudah diambil atau tidak tersedia.");
+    o.courier=id;
+    o.claimedAt=now();
+    return;
+  }
+  check(buyer||seller||courier,"Anda bukan peserta pesanan.");
+  if(a==="settle"){
+    check(n===6&&o.fee&&!o.settledAt&&(o.method==="COD"?seller:courier),"Penerimaan dana belum bisa dicatat.");
+    o.settledAt=now();
+  }
+  if(a==="pay"){
+    check(buyer&&o.payment==="waiting"&&n===1,"Periksa status pembayaran.");
+    o.reference=str(b.reference,100);
+    o.payment="checking";
+  }
+  if(a==="approve"||a==="reject"){
+    check(seller&&n===1&&o.payment==="checking","Pembayaran belum diajukan.");
+    o.payment=a==="approve"?"paid":"waiting";
+    if(a==="approve")o.paidAt=now();
+  }
+  if(a==="cancel"){
+    check(n===1&&buyer&&(!o.payment||["waiting","cod"].includes(o.payment)),"Pesanan sudah diproses.");
+    o.cancel=true;
+    o.items.forEach(i=>products[i.id].stock+=i.qty);
+  }
+  if(a==="step"){
+    check(n===b.n&&(n<=2?seller:n<=4?courier:n===5&&buyer),"Tahap pesanan berubah atau akses ditolak.");
+    check(o.method==="COD"||o.payment==="paid","Verifikasi pembayaran dahulu.");
+    if(n===5&&o.method==="COD"){o.payment="paid";o.paidAt=now()}
+    o.times.push(now());
+  }
+  if(a==="chat")o.messages.push({name:u.name,from:id,text:str(b.text,500),time:now()});
+  if(a==="review"){
+    check(n===6&&buyer&&!o.review,"Ulasan belum tersedia.");
+    o.review=str(b.review,300);
+  }
+}
+export function visibleOrders(orders,id,users){
+  if(id==null)return [];
+  return orders.flatMap(o=>{
+    if(o.buyer===id||o.owner===id)return [o];
+    if(o.courier===id){
+      const {target,reference,...visible}=o;
+      return [visible];
+    }
+    if(users[id].category==="courier"&&[3,4].includes(o.times.length)&&!o.cancel&&o.courier==null)
+      return [{id:o.id,offer:true,method:o.method,shop:users[o.owner].shop,meters:o.meters,fee:o.fee}];
+    return [];
+  });
+}

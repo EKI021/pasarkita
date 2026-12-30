@@ -1,0 +1,79 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { DatabaseSync } = require("node:sqlite");
+const { registerHooks } = require("node:module");
+
+test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
+  const hooks = registerHooks({
+    resolve(name, ctx, next) {
+      if (["cloudflare:workers","cloudflare:sockets"].includes(name))
+        return { shortCircuit:true, url:"data:text/javascript,export class DurableObject{constructor(ctx){this.ctx=ctx}} export function connect(){}" };
+      return next(name,ctx);
+    }
+  });
+  t.after(()=>hooks.deregister());
+  const {Market} = await import("./src/index.mjs");
+  const sql = new DatabaseSync(":memory:");
+  t.after(()=>sql.close());
+  const market = new Market({ storage:{
+    sql:{exec(q,...args){
+      if(!args.length && !/^select/i.test(q)) return sql.exec(q);
+      return {toArray:()=>sql.prepare(q).all(...args)};
+    }},
+    transactionSync(fn){sql.exec("BEGIN"); try {fn();sql.exec("COMMIT")} catch(e){sql.exec("ROLLBACK"); throw e}}
+  }},{});
+  const {fare}=await import("./src/delivery.mjs");
+  assert.equal(fare("0,0","0,0").fee,2000);
+  assert.equal(fare("0,0","0,0.017").fee,2000);
+  assert.equal(fare("0,0","0,0.018").fee,4000);
+  const state={users:["seller","buyer","courier","courier"].map((category,i)=>({
+    category,shop:i?"":"Laut",name:"User "+i,verifiedAt:1,cart:{},fav:[],address:""
+  })),products:[{owner:0,id:0,name:"Ikan",price:10000,stock:50,img:"/photos/0",cat:11}],orders:[]};
+  sql.prepare("UPDATE market SET data=?").run(JSON.stringify(state));
+  const url=new URL("https://example.test/api");
+  const tokens=state.users.map((_,index)=>{
+    const token=crypto.randomUUID();
+    sql.prepare("INSERT INTO sessions VALUES(?,?,?)").run(require("node:crypto").createHash("sha256").update(token).digest("hex"),index,Date.now()+60000);
+    return token;
+  });
+  async function call(i,body={},status=200){
+    const response=await market.api(new Request(url,{method:"POST",headers:{"content-type":"application/json","x-pasar":"1",origin:url.origin,cookie:"__Host-pasar="+tokens[i]},body:JSON.stringify(body)}),url);
+    const out=await response.json();
+    assert.equal(response.status,status,JSON.stringify(out.error||body.action));
+    return out;
+  }
+  const img="data:image/png;base64,"+require("node:fs").readFileSync("public/c0.png").toString("base64");
+  await call(0,{action:"dispatch",bank:"Bank test",img,pickup:"-6,106"});
+  for(const method of ["COD","Transfer","QRIS"]){
+    await call(1,{action:"cart",id:0,delta:1});
+    const data={cart:'{"0":1}',address:"Rumah",destination:"-6.02,106",method};
+    const q=await call(1,{...data,action:"quote"});
+    assert.equal(q.rows[0].total,14000);
+    await call(1,{...data,signature:"invalid",action:"checkout"},400);
+    const {orders}=await call(1,{...data,signature:q.signature,action:"checkout"});
+    const id=orders[0].id;
+    assert.equal((await call(0)).orders[0].id,id);
+    const step=(actor,n,status)=>call(actor,{id,action:"step",n},status);
+    if(method!=="COD"){
+      await step(0,1,400);
+      await call(1,{action:"pay",id,reference:"TEST"});
+      await call(1,{action:"approve",id},400);
+      await call(0,{action:"approve",id});
+    }
+    await step(0,1); await step(0,2);
+    const offer=(await call(2)).orders[0];
+    assert.ok(offer.offer && !offer.address && !offer.messages);
+    await call(2,{action:"claim",id});
+    await call(3,{action:"claim",id},400);
+    await call(3,{action:"chat",id,text:"test"},400);
+    await call(2,{action:"chat",id,text:"Sudah tiba"});
+    assert.equal((await call(1)).orders[0].messages[0].text,"Sudah tiba");
+    await call(1,{action:"social",op:"message",peer:2,text:"Halo"});
+    await step(0,3,400);
+    await step(2,3); await step(2,4); await step(1,5);
+    assert.equal((await call(0)).orders[0].times.length,6);
+    await call(1,{action:"settle",id},400);
+    await call(method==="COD"?0:2,{action:"settle",id});
+  }
+  assert.equal((await call(0)).products[0].stock,47);
+});

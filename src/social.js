@@ -66,7 +66,7 @@ exports.apply=({s,id,b,media,db,check,str,limit})=>{
       }else if(op==="remove"){
         check(link);friends.splice(friends.indexOf(link),1);
       }else{
-        check(link?.accepted,"Pesan pribadi hanya untuk teman.");
+        check(link?.accepted || orders.some(o=>!o.cancel&&[id,peer].every(i=>[o.owner,o.buyer,o.courier].includes(i))),"Tambahkan sebagai teman sebelum mengirim pesan.");
         messages.push({from:id,to:peer,text:str(b.text,500),time});
       }
     }else{

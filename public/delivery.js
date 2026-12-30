@@ -1,0 +1,145 @@
+let checkoutDraft, orderRevision=0, polling=false;
+const mapUrl = pos => "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(pos);
+const maps = (pos,label) => '<a class="mapLink" rel="noopener noreferrer" target="_blank" href="'+mapUrl(pos)+'">'+I("map-pin")+esc(label)+'</a>';
+function gps(done){
+  const fail=()=>alert("Lokasi tidak tersedia. Izinkan lokasi di browser atau salin koordinat dari Google Maps.");
+  if(!navigator.geolocation)return fail();
+  const screen=view,record=key;
+  navigator.geolocation.getCurrentPosition(({coords})=>{
+    if(screen===view&&record===key&&$("panel").open)done(coords.latitude.toFixed(6)+","+coords.longitude.toFixed(6));
+  },fail,{enableHighAccuracy:true,timeout:15000});
+}
+function positionField(name,label,value=""){
+  return '<div class="deliveryCard">'+field(name,label,"text",value)+
+    B(I("locate-fixed")+" Gunakan GPS saat ini",()=>gps(pos=>{
+      document.querySelector("#panel [name="+name+"]").value=pos;
+    }),"link")+
+    '<small>Atau tempel lintang, bujur dari pin Google Maps. Pastikan titik sesuai alamat.</small></div>';
+}
+function merchantSettings(){
+  return form("dispatch",positionField("pickup","Koordinat jemput toko",u.pickup)+
+    '<h3>Pembayaran toko</h3><p>COD selalu tersedia. Untuk metode lain, isi data penerima dan periksa mutasi sebelum mengemas.</p>'+
+    '<label>Transfer • Bank, nomor rekening, nama pemilik<input name="bank" maxlength="150" value="'+esc(u.bank||"")+'"></label>'+
+    (u.qris?'<img class="qrPay" alt="QRIS toko" src="/moments/'+u.qris+'"><label>Hapus QRIS<input type="checkbox" name="removeQR"></label>':"")+
+    '<label>QRIS statis resmi toko • opsional<input type="file" name="img" accept="image/jpeg,image/png,image/webp"></label>'+
+    '<small>Unggah hanya QRIS merchant untuk dibagikan ke pembeli. Jangan unggah data rahasia.</small>',"Simpan pengaturan","seller");
+}
+const distanceLabel=m=>m==null?"Tanpa data jarak":m+" m · garis lurus";
+function checkoutDetails(){
+  const {rows}=checkoutDraft;
+  return maps(checkoutDraft.destination,"Cek tujuan di Google Maps")+
+    "<p>"+esc(checkoutDraft.address)+"</p>"+rows.map(r=>'<section class="deliveryCard"><b>'+esc(r.shop)+'</b><small>'+distanceLabel(r.meters)+'</small>'+
+      '<div>Produk · '+rp(r.total-r.fee)+'</div><div>Ongkir · '+rp(r.fee)+'</div><strong>'+rp(r.total)+'</strong></section>').join("")+
+    '<div class="box">Total '+esc(checkoutDraft.method)+' · <b>'+rp(rows.reduce((v,r)=>v+r.total,0))+'</b></div>'+
+    (checkoutDraft.method==="COD"?"Bayar ke kurir saat diterima.":"Bayar per toko melalui detail pesanan setelah dibuat. Penjual memeriksa pembayaran secara manual.")+
+    B("Buat pesanan",()=>{const {rows,...payload}=checkoutDraft;api("checkout",payload,"orders")},"primary")+go("Ubah tujuan atau pembayaran","checkout");
+}
+function orderStatus(o){
+  if(o.offer)return "Tersedia untuk dijemput";
+  if(o.cancel)return "Dibatalkan";
+  if(o.payment==="waiting")return "Menunggu pembayaran";
+  if(o.payment==="checking")return "Periksa pembayaran";
+  if(o.times.length===4&&o.courier==null)return "Perlu kurir";
+  if(o.times.length===3)return o.courier==null?"Mencari kurir":"Kurir menuju toko";
+  return statusList[o.times.length-1];
+}
+function courierSummary(){
+  const done=orders.filter(x=>x.courier===id&&x.times.length===6);
+  const sum=list=>rp(list.reduce((v,x)=>v+(x.fee||0),0));
+  return '<section class="deliveryCard"><small>'+done.length+' pengantaran selesai</small><strong>Ongkir '+sum(done)+'</strong>Belum diterima dari toko · '+sum(done.filter(x=>x.method!=="COD"&&!x.settledAt))+'</section>';
+}
+function settlement(o){
+  if(!o.fee||o.cancel||o.times.length!==6||o.buyer===id)return "";
+  const cod=o.method==="COD", amount=cod?o.total-o.fee:o.fee;
+  const receiver=(cod?o.owner:o.courier)===id;
+  return '<section class="deliveryCard"><strong>'+(cod?"Setoran kurir ke toko":"Ongkir toko ke kurir")+' · '+rp(amount)+'</strong>'+
+    (o.settledAt?"Diterima "+when(o.settledAt):"Serahkan dana langsung. PasarKita hanya mencatat konfirmasi."+
+    (receiver?B("Konfirmasi penerimaan",()=>{if(confirm("Sudah menerima "+rp(amount)+"?"))api("settle",{id:o.id},"track",o.id)},"primary"):""))+'</section>';
+}
+function orderList(){
+  return orders.map(o=>'<section class="deliveryCard"><small>#PK'+o.id+' · '+esc(o.shop||network.people[o.owner]?.shop||"Toko")+'</small><strong>'+orderStatus(o)+'</strong>'+
+    (o.offer?esc(o.method)+" · "+distanceLabel(o.meters)+" · Ongkir "+rp(o.fee||0)+
+       B("Ambil tugas",()=>api("claim",{id:o.id},"track",o.id),"primary"):
+       '<span>'+esc(o.items[0].name)+' · '+rp(o.total)+'</span>'+
+       (o.messages.length?'<small>Pesan terakhir dari '+esc(o.messages.at(-1).name)+'</small>':"")+
+       B("Lihat pesanan →",()=>show("track",o.id),"link"))+'</section>').join("")||
+       '<div class="box">'+(u.category==="courier"?"Belum ada permintaan jemput.":"Belum ada pesanan.")+'</div>';
+}
+function paymentUI(o){
+  if(o.cancel)return "";
+  if(o.payment==="waiting"){
+    if(id!==o.buyer)return "<p>Tunggu pembeli mengirim referensi pembayaran.</p>";
+    return '<section class="deliveryCard"><b>Bayar '+rp(o.total)+' ke '+esc(o.shop)+'</b>'+
+      (o.method==="QRIS"?'<a href="/moments/'+o.target+'" target="_blank" rel="noopener"><img class="qrPay" alt="QRIS toko" src="/moments/'+o.target+'"></a>':esc(o.target))+
+      '<small>Periksa nama penerima dan nominal. Jangan bagikan PIN atau OTP.</small>'+
+      form("pay",field("reference","Nomor referensi transaksi"),"Saya sudah membayar","track",o.id)+'</section>';
+  }
+  if(o.payment==="checking")return id===o.owner?'<section class="deliveryCard"><b>Referensi '+esc(o.reference)+'</b>Periksa mutasi rekening atau QRIS. Referensi saja tidak membuktikan dana masuk.'+
+    B("Dana sudah masuk",()=>{if(confirm("Sudah menerima "+rp(o.total)+"?"))api("approve",{id:o.id},"track",o.id)},"primary")+
+    B("Minta periksa ulang",()=>api("reject",{id:o.id},"track",o.id))+'</section>':"<p>Menunggu konfirmasi dari toko.</p>";
+  return '<p>'+(o.payment==="paid"?"Pembayaran dikonfirmasi":"COD · Bayar ke kurir saat diterima")+'</p>';
+}
+function messageBody(value){
+  const pos=value.match(/^Lokasi GPS: (-?\d+\.\d+,-?\d+\.\d+)$/);
+  if(pos)return maps(pos[1],"Buka lokasi di Google Maps");
+  const tel=value.match(/^Telepon: (\+?\d{8,15})$/);
+  return tel?'<a class="mapLink" href="tel:'+tel[1]+'">'+I("phone")+" Telepon "+tel[1]+"</a>":esc(value);
+}
+function shareTools(dm,k){
+  const send=text=>dm?api("social",{op:"message",peer:k,text},"dm",k):api("chat",{id:k,text},"track",k);
+  return '<div class="socialRow">'+B(I("map-pin")+" Bagikan GPS",()=>{
+    if(confirm("Bagikan lokasi saat ini kepada peserta chat ini?"))gps(p=>send("Lokasi GPS: "+p));
+  })+B(I("phone")+" Bagikan nomor",()=>{
+    const phone=prompt("Nomor Anda akan terlihat dan bisa ditelepon oleh peserta chat ini.")?.replace(/[ -]/g,"");
+    if(phone&&/^\+?\d{8,15}$/.test(phone))send("Telepon: "+phone);
+    else if(phone)alert("Gunakan nomor 8–15 digit.");
+  })+'</div>';
+}
+function trackInfo(o){
+  const members=[[o.owner,"Toko"],[o.buyer,"Pembeli"],[o.courier,"Kurir"]].filter(([i])=>i!=null&&i!==id);
+  return '<section class="deliveryCard"><strong>'+orderStatus(o)+'</strong>'+esc(o.address)+
+    '<div>'+o.method+' · '+rp(o.total)+'</div><small>Termasuk ongkir '+rp(o.fee||0)+' · '+distanceLabel(o.meters)+'</small>'+
+    (o.pickup?mapPreview(o.pickup,"Titik jemput")+mapPreview(o.destination,"Tujuan")+
+    '<a class="mapLink" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(o.pickup)+'&destination='+encodeURIComponent(o.destination)+'">Lihat rute di Google Maps ↗</a>':"")+'</section>'+
+    paymentUI(o)+settlement(o)+(o.cancel?"":members.map(([i,label])=>B("Chat "+label+" · "+nick(i),()=>show("dm",i),"link")).join(" "));
+}
+async function refreshOrders(){
+  if(polling||id==null||document.hidden||!network)return;
+  const revision=orderRevision;
+  polling=true;
+  try{
+    const r=await fetch("/api",{method:"POST",headers:{"X-Pasar":"1","Content-Type":"application/json"},body:"{}"});
+    if(!r.ok)return;
+    const d=await r.json();
+    if(revision!==orderRevision||d.id!==id)return;
+    const changed=JSON.stringify(d.orders)!==JSON.stringify(orders);
+    const dmChanged=JSON.stringify(d.community.messages)!==JSON.stringify(network.messages);
+    if(!changed&&!dmChanged)return;
+    const updated=d.orders.find(x=>JSON.stringify(x)!==JSON.stringify(orders.find(y=>y.id===x.id)));
+    const chat=updated?.messages?.length>(orders.find(o=>o.id===updated.id)?.messages?.length||0);
+    orders=d.orders;network=d.community;products=d.products;
+    render();
+    const text=updated?"#PK"+updated.id+" · "+(chat?"Pesan baru":orderStatus(updated)):dmChanged?"Pesan pribadi baru":"Daftar pesanan diperbarui";
+    const panel=$("panel");
+    if(!panel.open){note(text);return}
+    if(["orders","track","alerts","dm","seller"].includes(view)&&!panel.querySelector("input:focus,textarea:focus")&&
+       ![...panel.querySelectorAll("input,textarea")].some(x=>x.type!=="hidden"&&x.value)){
+      const scroll=panel.scrollTop;
+      show(view,key);
+      if(view!=="dm")panel.scrollTop=scroll;
+    }
+    if($("orderNotice"))$("orderNotice").textContent=text;
+  }catch{}finally{polling=false}
+}
+function mapPreview(pos,label){
+  const [y,x]=pos.split(",").map(Number);
+  const box=[x-.008,y-.005,x+.008,y+.005].join(",");
+  const src="https://www.openstreetmap.org/export/embed.html?bbox="+encodeURIComponent(box)+"&layer=mapnik&marker="+encodeURIComponent(pos);
+  return '<details class="mapPreview"><summary>'+esc(label)+' · Lihat peta</summary><iframe title="'+esc(label)+'" loading="lazy" referrerpolicy="no-referrer" data-src="'+src+'"></iframe>'+maps(pos,"Buka Google Maps")+'</details>';
+}
+document.addEventListener("toggle",event=>{
+  const box=event.target;
+  if(!box.open||!box.matches(".mapPreview"))return;
+  const frame=box.querySelector("iframe[data-src]");
+  if(frame){frame.src=frame.dataset.src;frame.removeAttribute("data-src")}
+},true);

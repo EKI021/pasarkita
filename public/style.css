@@ -857,3 +857,15 @@ dialog .primary:disabled {
 #discussion textarea{margin-bottom:0}
 #discussion .primary{margin-top:4px}
 @media(max-width:420px){.socialRow button{font-size:12px;padding:9px 3px}.socialRow{gap:3px}.socialRow svg{width:14px}}
+
+.deliveryCard{display:grid;gap:10px;min-width:0;padding:17px;margin:14px 0;border-radius:18px;background:linear-gradient(130deg,#effaf5,#fff);border:1px solid #cce7db;overflow-wrap:anywhere}
+.deliveryCard strong{font-size:1.16rem;color:#07593d}
+.deliveryCard small,.deliveryCard span{color:#47685c}
+.deliveryCard button{justify-self:start}
+.deliveryCard button.primary{justify-self:stretch}
+.mapLink{display:inline-flex;gap:7px;align-items:center;color:#046544;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.mapLink svg{width:18px}
+.qrPay{width:100%;max-width:320px;display:block;margin:auto}
+#orderNotice:not(:empty){background:#fff3c7;border-radius:12px;padding:10px 14px;color:#694509}
+.mapPreview summary{cursor:pointer;font-weight:700;color:#07593d}
+.mapPreview iframe{display:block;border:0;border-radius:12px;width:100%;height:215px;margin:10px 0}
