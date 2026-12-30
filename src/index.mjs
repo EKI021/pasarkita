@@ -1,3 +1,4 @@
+import {places} from "./places.mjs";
 import { delivery, visibleOrders, receiver } from "./delivery.mjs";
 import { connect } from "cloudflare:sockets";
 import { sendGmail } from "./gmail.mjs";
@@ -43,6 +44,7 @@ export class Market extends DurableObject {
       JSON.stringify({ version: 2, users: [], products: [], orders: [] }),
     );
     this.mail = config(env);
+    this.placesKey=env.GOOGLE_PLACES_API_KEY;
     this.otp = otpFactory(db, this.mail, sendGmail.bind(null, connect));
   }
 
@@ -186,7 +188,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "google verify resend login register logout address shop kitchen fav cart product stock pickup dispatch quote pay approve reject claim settle checkout chat cancel step review social"
+            "google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject claim settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -206,6 +208,15 @@ async function beginActivation(profile, res) {
         photo;
       if (a && !auth && a !== "logout" && id === null)
         return res.status(401).json({ error: "Silakan masuk kembali" });
+      if(["cart","fav","address","quote","checkout"].includes(a)&&read().users[id]?.category==="seller")
+        return res.status(403).json({error:"Gunakan akun pembeli untuk berbelanja."});
+      if(a==="places"){
+        const user=read().users[id];
+        if(user?.category!=="seller"||!user.shop)return res.status(403).json({error:"Khusus pemilik toko."});
+        check(this.placesKey,"Pencarian belum aktif.");
+        check(limit("places:"+id,35)&&limit("places:total",120),"Tunggu satu menit sebelum mencari lagi.");
+        return res.json(await places(this.placesKey,b,check));
+      }
       let activation;
       if (a === "resend") {
         if (!limit("resend:" + req.ip, 12, 600000))
@@ -492,7 +503,7 @@ async function beginActivation(profile, res) {
         id,
         u: profile,
         community,canIncreaseStock: true,
-        providers,
+        providers:{...providers,places:!!this.placesKey},
         products: products.map((p) => ({ ...p, shop: users[p.owner].shop, pickupReady: !!users[p.owner].pickup, ...(p.food ? {open:!!users[p.owner].foodOpen} : {}) })),
         orders: visibleOrders(orders,id,users),
       });

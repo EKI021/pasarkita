@@ -27,7 +27,7 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
   assert.equal(fare("0,0","0,0.017").fee,2000);
   assert.equal(fare("0,0","0,0.018").fee,4000);
   const state={users:["seller","buyer","courier","courier"].map((category,i)=>({
-    category,shop:i?"":"Laut",name:"User "+i,verifiedAt:1,cart:{},fav:[],address:""
+    category,shop:i?"":"Laut",name:"User "+i,verifiedAt:1,cart:{},fav:[],address:i?"":"Alamat pribadi"
   })),products:[{owner:0,id:0,name:"Ikan",price:10000,stock:50,img:"/photos/0",cat:11}],orders:[]};
   sql.prepare("UPDATE market SET data=?").run(JSON.stringify(state));
   const url=new URL("https://example.test/api");
@@ -43,7 +43,10 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
     return out;
   }
   const img="data:image/png;base64,"+require("node:fs").readFileSync("public/c0.png").toString("base64");
-  await call(0,{action:"address",recipient:"Pemilik",address:"Alamat pribadi"});
+  for(const action of ["cart","fav","address","quote","checkout"])
+    await call(0,{action},403);
+  await call(1,{action:"places"},403);
+
   assert.equal((await call(1)).products[0].pickupReady,false);
   await call(1,{action:"pickup",pickup:"-6,106"},400);
   await call(0,{action:"pickup",pickup:"-96,106"},400);
@@ -51,7 +54,11 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
   const quote={action:"quote",cart:'{"0":1}',recipient:"Penerima",address:"Rumah",destination:"-6.02,106",method:"COD"};
   assert.match((await call(1,quote,400)).error,/titik jemput/);
   await call(0,{action:"pickup",pickup:"-6, 106",pickupAddress:"Gerbang toko"});
+  await call(0,{action:"pickup",pickup:"-5,106",pickupAddress:"Lokasi kedua"});
+  const restored=await call(0,{action:"pickup",pickup:"-6,106",pickupAddress:"Gerbang toko"});
+  assert.deepEqual(restored.u.pickupHistory.map(x=>x.address),["Gerbang toko","Lokasi kedua"]);
   const refreshed=await call(1);
+  assert.ok(!JSON.stringify(refreshed).includes("Lokasi kedua"));
   assert.equal(refreshed.products[0].pickupReady,true);
   assert.equal(refreshed.products[0].pickup,undefined);
   await call(1,{...quote,recipient:" "},400);
@@ -130,4 +137,23 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
   await call(2,{action:"step",id,n:4});
   await call(1,{action:"step",id,n:5});
   assert.equal((await call(0)).orders[0].times.length,6);
+});
+
+test("Saran Google Maps dan pin memakai satu sesi dan kunci server",async t=>{
+  const {places}=await import("./src/places.mjs");
+  const sessionToken=crypto.randomUUID();
+  const check=(valid,msg)=>assert.ok(valid,msg);
+  const calls=[];
+  t.mock.method(global,"fetch",async(url,options)=>{
+    calls.push({url,options});
+    return Response.json(options.method==="POST"
+      ?{suggestions:[{placePrediction:{placeId:"id_1",text:{text:"Lokasi"}}}]}
+      :{formattedAddress:"Alamat",location:{latitude:-6,longitude:106}});
+  });
+  const result=await places("private",{input:"lokasi",sessionToken},check);
+  const detail=await places("private",{placeId:result.items[0].placeId,sessionToken},check);
+  assert.deepEqual(detail,{address:"Alamat",pin:"-6.000000,106.000000"});
+  assert.equal(JSON.parse(calls[0].options.body).sessionToken,sessionToken);
+  assert.equal(new URL(calls[1].url).searchParams.get("sessionToken"),sessionToken);
+  assert.ok(calls.every(c=>c.options.headers["X-Goog-Api-Key"]==="private"&&!c.url.includes("private")));
 });

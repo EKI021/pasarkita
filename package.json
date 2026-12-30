@@ -1,9 +1,9 @@
 {
   "name": "pasarkita",
-  "version": "2.2.2",
+  "version": "2.3.0",
   "description": "",
   "scripts": {
-    "build": "node --check public/recipient.js && node --check public/food.js && node --check public/app.js && node --check public/delivery.js && node --check src/delivery.mjs && node --check src/index.mjs",
+    "build": "node --check src/places.mjs && node --check public/recipient.js && node --check public/food.js && node --check public/app.js && node --check public/delivery.js && node --check src/delivery.mjs && node --check src/index.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "test": "node --test *.test.cjs"

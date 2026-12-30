@@ -24,11 +24,15 @@ export function delivery({s,id,b,db,check,str,now}){
   const {users,products,orders}=s,u=users[id],a=b.action;
   if(a==="pickup"||a==="dispatch"){
     check(u.category==="seller"&&u.shop,"Buka toko terlebih dahulu.");
+    const recent=u.pickupHistory||[];
+    if(u.pickup)recent.unshift({pin:u.pickup,address:u.pickupAddress||""});
     u.pickup=point(b.pickup,check);
     if(b.pickupAddress!==undefined){
       check(typeof b.pickupAddress==="string"&&b.pickupAddress.length<=240,"Alamat toko maksimal 240 karakter.");
       u.pickupAddress=b.pickupAddress.trim();
     }
+    u.pickupHistory=[{pin:u.pickup,address:u.pickupAddress||""},...recent]
+      .filter((entry,i,list)=>list.findIndex(x=>x.pin===entry.pin)===i).slice(0,5);
     if(a==="pickup")return;
     u.bank=b.bank?.trim()?str(b.bank,150):"";
     if(b.removeQR) delete u.qris;

@@ -18,17 +18,85 @@ function positionField(name,label,value=""){
     '<small>Atau tempel lintang, bujur dari pin Google Maps. Pastikan titik sesuai alamat.</small></div>';
 }
 function pickupFields(){
-  return '<p>Lokasi ini digunakan kurir untuk mengambil pesanan di <b>'+esc(u.shop)+'</b>. Simpan saat berada di toko atau tempel koordinat toko dari Google Maps.</p>'+
-    '<label>Alamat toko / patokan (opsional)<input name="pickupAddress" maxlength="240" value="'+esc(u.pickupAddress||"")+'"></label>'+
+  return '<p>Tentukan tempat kurir mengambil pesanan di <b>'+esc(u.shop)+'</b>.</p>'+
+    '<label>Alamat toko<input name="pickupAddress" autocomplete="off" maxlength="240" placeholder="Nama tempat, jalan, kecamatan atau kota" value="'+esc(u.pickupAddress||"")+'"></label>'+
+    '<div id="placeResults" class="shopLocations" aria-live="polite"></div>'+
+    '<a id="shopSearch" class="mapLink" target="_blank" rel="noopener noreferrer">Cari di Google Maps ↗</a>'+
+    '<div id="recentShops" class="shopLocations"></div>'+
     positionField("pickup","Titik jemput toko (wajib)",u.pickup)+
-    '<div id="checkPin"></div><small>Alamat dan titik jemput dibagikan kepada pembeli dan kurir yang mengambil tugas.</small>';
+    '<div id="checkPin" role="status"></div><small>Alamat dan pin dibagikan untuk pesanan baru. Pesanan sebelumnya tetap memakai lokasi saat checkout.</small>';
 }
-function checkPickup(){
-  const input=document.querySelector('#panel [name="pickup"]');
-  if(!input)return;
-  const parts=input.value.trim().split(",");
-  const valid=parts.length===2&&parts.every(v=>/^-?\d{1,3}(\.\d+)?$/.test(v.trim()))&&Math.abs(+parts[0])<=90&&Math.abs(+parts[1])<=180;
-  el("checkPin",valid?maps(parts.map(Number).join(","),"Periksa pin di Google Maps"):"");
+function bindShopAddress(){
+  const address=document.querySelector('#panel [name="pickupAddress"]');
+  const pin=document.querySelector('#panel [name="pickup"]');
+  const results=$("placeResults"), history=$("recentShops"), search=$("shopSearch");
+  let timer,revision=0,sessionToken;
+  function reset(){
+    clearTimeout(timer);
+    revision++;
+    results.replaceChildren();
+    search.href=mapUrl(address.value.trim()||u.shop);
+  }
+  function checkPin(){
+    const value=fromMaps(pin.value);
+    pin.setCustomValidity(pin.value&&!value?"Salin koordinat pin Google Maps atau gunakan GPS.":"");
+    el("checkPin",value?maps(value,"Periksa pin di Google Maps"):pin.validationMessage);
+  }
+  function select(addressText,coords){
+    address.value=addressText;
+    pin.value=coords;
+    sessionToken=null;
+    reset();
+    checkPin();
+  }
+  function option(parent,text,fn){
+    const btn=document.createElement("button");
+    btn.type="button";
+    btn.textContent=text;
+    btn.onclick=fn;
+    parent.append(btn);
+  }
+  if(u.pickupHistory?.length){
+    history.innerHTML="<small>Alamat terakhir · pilih untuk mengisi kembali</small>";
+    for(const item of u.pickupHistory)
+      option(history,(item.address||"Pin toko")+" · "+item.pin,()=>select(item.address,item.pin));
+  }
+  async function lookup(params){
+    if(!results.isConnected)return;
+    const current=++revision;
+    sessionToken??=crypto.randomUUID();
+    results.textContent="Mencari di Google Maps…";
+    try{
+      const response=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json","X-Pasar":"1"},
+        body:JSON.stringify({action:"places",sessionToken,...params})});
+      const data=await response.json();
+      if(!results.isConnected||current!==revision)return;
+      if(!response.ok)throw Error(data.error);
+      if(params.placeId)return select(data.address,data.pin);
+      results.textContent=data.items.length?"":"Lokasi belum ditemukan. Coba tambahkan kota.";
+      for(const item of data.items)option(results,item.label,()=>lookup({placeId:item.placeId}));
+      const attribution=document.createElement("small");
+      attribution.textContent="Google Maps";
+      results.append(attribution);
+    }catch(e){
+      if(current===revision)results.textContent=e.message||"Gunakan GPS atau salin koordinat.";
+    }
+  }
+  address.oninput=()=>{
+    reset();
+    if(pin.value){
+      const old=pin.value;
+      pin.value="";
+      checkPin();
+      option($("checkPin"),"Tetap gunakan pin sebelumnya · "+old,()=>select(address.value,old));
+    }
+    const input=address.value.trim();
+    if(providers.places&&input.length>=3)timer=setTimeout(()=>lookup({input}),400);
+  };
+  pin.placeholder="Koordinat atau tautan Google Maps lengkap";
+  pin.oninput=()=>{reset();checkPin()};
+  reset();
+  checkPin();
 }
 function pickupStatus(){
   return '<div class="'+(u.pickup?"tip":"warn")+'"><b>'+(u.pickup?"Titik jemput tersimpan":"Pembeli belum bisa checkout")+'</b><br>'+

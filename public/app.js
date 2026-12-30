@@ -135,19 +135,21 @@ function init() {
         "category",
       ),
   );
+  api();
+}
+function navigation(seller){
   el(
     "mobile",
-    [
+    (seller ? [["house","Beranda","home"],["store","Toko","seller"],["package","Pesanan","orders"],["bell","Notifikasi","alerts"],["user","Akun","account"]] : [
       ["house", "Beranda", "home"],
       ["layout-grid", "Kategori", "cats"],
       ["shopping-cart", "Keranjang", "cart"],
       ["package", "Pesanan", "orders"],
       ["user", "Akun", "account"],
-    ]
+    ])
       .map(([i, l, v]) => go(I(i) + l, v))
       .join(""),
   );
-  api();
 }
 let activation = JSON.parse(sessionStorage.getItem("activation") || "null");
 async function api(action, data = {}, dest, k) {
@@ -250,8 +252,27 @@ function note(s) {
   timer = setTimeout(() => el("toast", ""), 2700);
 }
 function render() {
-  el("foodPortal",foodHome());
+  const seller=u.category==="seller";
+  navigation(seller);
+  document.body.classList.toggle("sellerMode",seller);
+  el("foodPortal",seller?"":foodHome());
   el("community", id!==null && network ? navSocial() : go(I("users")+" Ruang Pasar","feed","link"));
+  if(seller){
+    const active=orders.filter(o=>o.owner===id&&!o.cancel&&o.times.length<6);
+    const mine=products.filter(p=>p.owner===id);
+    el("head",'<div class="bar"><button id="logo" data-view="home"><img alt="" width="36" src="PasarKita-512.png">PasarKita</button>'+
+      go(I("bell")+(active.length?'<span class="badge">'+active.length+'</span>':""),"alerts","push")+
+      go(I("user")+" Akun","account","avatar")+'</div>');
+    el("sellerTools",'<section class="shopDesk"><small>PUSAT PENJUAL</small><h2>'+esc(u.shop||"Mulai berjualan")+'</h2>'+
+      (u.shop?'<div class="deskActions">'+go(I("package")+" Pesanan toko · "+active.length,"orders","primary")+
+      go(I("plus")+" Tambah produk","add","stockBtn")+go(I("store")+" Kelola toko & stok · "+mine.length,"seller","stockBtn")+
+      go(I("map-pin")+" Atur alamat toko","pickup","stockBtn")+'</div>'+pickupStatus():
+      go("Buka toko","seller","primary"))+'</section>');
+    el("grid","");
+    icons();
+    return;
+  }
+  el("sellerTools","");
   let count = Object.values(u.cart).reduce((a, b) => a + b, foodCount());
   el(
     "head",
@@ -261,10 +282,6 @@ function render() {
 ${id === null ? go("Masuk", "login", "primary") : go("<b>" + esc(u.name.slice(0, 1).toUpperCase()) + "</b><span>" + esc(u.name.split(" ")[0].slice(0, 12)) + "</span>" + I("chevron-down"), "account", "avatar")}</div>
 <div class="flex sub">${go(I("map-pin") + "Kirim ke <b>" + esc(u.address.slice(0, 22) || "Pilih alamat") + "</b>" + I("chevron-down"), "address")}${go(I("package") + "Pesanan Saya", "orders", "push")}${go(I("store") + (u.shop ? "Toko Saya" : "Mulai Berjualan"), "seller")}</div>`,
   );
-  el("sellerTools", u.category !== "seller" ? "" :
-    '<div class="storeBar"><div><small>Pusat Penjual</small><br><b>' + esc(u.shop || "Buka toko untuk mulai menjual") + '</b></div>' +
-    (u.shop ? go("+ Tambah Produk", "add", "primary") + go("Kelola stok", "seller", "stockBtn")
-      : go("Buka toko", "seller", "primary")) + '</div>'+(u.shop&&!u.pickup?pickupStatus():""));
   let list = products.filter(
     (p) =>
       !p.food && (cat === -2 ? p.off : cat < 0 || p.cat === cat) &&
@@ -332,6 +349,7 @@ async function shrink(file, max) {
 async function submitForm(e, a, d, k) {
   e.preventDefault();
   let data = Object.fromEntries(new FormData(e.target));
+  if(a==="pickup"||a==="dispatch")data.pickup=fromMaps(data.pickup);
   if(a==="quote"||a==="address"){
     data.destination=fromMaps(data.destination);
     data.recipient=data.recipient.trim();
@@ -381,6 +399,7 @@ const item = (p, extra = "") =>
 const empty = "<p>Belum ada data.</p>",
   state = (o) => (o.cancel ? "Dibatalkan" : statusList[o.times.length - 1]);
 function show(v, k) {
+  if(u?.category==="seller"&&["cart","foodCart","checkout","foodCheckout","confirmOrder","fav","address","food","cats"].includes(v))v="seller";
   if (
     id === null &&
     !["food", "detail", "post", "cats", "home", "login", "register", "verify"].includes(v)
@@ -437,21 +456,21 @@ function show(v, k) {
       t = p.food?"Detail menu":"Detail Produk";
       s =
         `<img class=detail src="${p.img}"><h3>${esc(p.name)}</h3><div class=price>${rp(p.price)}</div><p>${esc(p.shop)} · ${p.food?esc(p.food)+" · "+p.prep+" menit":cats[p.cat]} · Stok ${p.stock}</p><p>${esc(p.desc || "")}</p>` +
-        B(
+        (u.category==="seller"?"":B(
           I("heart") +
             (u.fav.includes(k) ? "Hapus dari favorit" : "Simpan favorit"),
           () => api("fav", { id: k }, "detail", k),
-        ) +
+        )) +
         (p.owner === id
           ? go("Kelola produk", "seller", "primary")
-          : p.food&&!p.open?" Restoran tutup sementara":p.stock
+          : u.category==="seller"?"":p.food&&!p.open?" Restoran tutup sementara":p.stock
             ? B(
                 "Tambah ke Keranjang",
                 () => api("cart", { id: k, delta: 1 }, p.food?"foodCart":"cart"),
                 "primary",
               )
             : " Stok habis");
-      if(p.food)s+=B("Lihat menu restoran",()=>show("food",p.owner),"link")+(foodCount()?go("Keranjang Food","foodCart","link"):"");
+      if(p.food&&u.category!=="seller")s+=B("Lihat menu restoran",()=>show("food",p.owner),"link")+(foodCount()?go("Keranjang Food","foodCart","link"):"");
       if(network)s+='<div class="personRow">Penjual '+person(p.owner)+connect(p.owner)+'</div>'+conversation("product",k);
       break;
     case "foodCart":
@@ -517,7 +536,7 @@ function show(v, k) {
         (network?navSocial():"")+go(u.category==="courier"?"Cari tugas pengiriman":"Pesanan", "orders", "primary") +
         (u.category === "seller" ? go("Kelola toko", "seller") + " · " : "") +
         (u.shop?go("Titik jemput toko","pickup","link"):"")+
-        go("Alamat penerima", "address") +
+        (u.category==="seller"?"":go("Alamat penerima", "address")) +
         "<hr>" +
         B("Keluar", () => api("logout", {}, "home"));
       break;
@@ -696,7 +715,7 @@ function show(v, k) {
       break;
     case "alerts":
     case "orders":
-      t = v === "alerts" ? "Notifikasi" : u.category==="courier"?"Tugas pengiriman":"Pesanan";
+      t = v === "alerts" ? "Notifikasi" : u.category==="courier"?"Tugas pengiriman":u.category==="seller"?"Pesanan toko":"Pesanan";
       s = B("Perbarui",()=>api(undefined,{},v),"link")+
         (v==="alerts"?[...new Set(network.messages.filter(m=>m.to===id).reverse().map(m=>m.from))].map(i=>B("Pesan dari "+nick(i),()=>show("dm",i),"link")).join(""):"")+
         orderList();
@@ -784,8 +803,7 @@ function show(v, k) {
   $("panel").showModal();
   if($("pinStatus"))bindRecipient();
   if(v==="pickup"||v==="dispatch"){
-    $("panel").querySelector('[name="pickup"]').oninput=checkPickup;
-    checkPickup();
+    bindShopAddress();
   }
   if((v==="checkout"||v==="foodCheckout")&&checkoutDraft)$("panel").querySelector("select").value=checkoutDraft.method;
   updateCountdown();
