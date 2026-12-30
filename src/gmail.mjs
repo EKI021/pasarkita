@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 
-// Implicit TLS, no plaintext fallback. Only server-generated OTP text is sent.
-export async function sendGmail(connect, { gmail, pass }, email, text) {
+// Implicit TLS, no plaintext fallback. Only server-generated email text is sent.
+export async function sendGmail(connect, { gmail, pass }, email, text, reset=false) {
   const address = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
   if (![gmail, email].every(v => address.test(v) && !/[\r\n]/.test(v)))
     throw Object.assign(Error(), { code: "EENVELOPE" });
@@ -39,7 +39,7 @@ export async function sendGmail(connect, { gmail, pass }, email, text) {
     await expect("data", 354, "DATA");
     await expect("accept", 250, [
       "From: PasarKita <" + gmail + ">", "To: <" + email + ">",
-      "Date: " + new Date().toUTCString(), "Subject: Aktivasi akun PasarKita",
+      "Date: " + new Date().toUTCString(), reset?"Subject: Atur ulang kata sandi PasarKita":"Subject: Aktivasi akun PasarKita",
       "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "",
       text.replace(/\r?\n/g, "\r\n").replace(/^\./gm, ".."), "."
     ].join("\r\n"));

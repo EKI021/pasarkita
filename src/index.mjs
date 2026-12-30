@@ -14,6 +14,14 @@ import { openDb } from "./db.js";
 
 const categories = ["buyer", "seller", "courier"];
 const now = Date.now, ttl = 8 * 3600000;
+function validatePassword(password){
+  check(typeof password==="string"&&password.length<=128&&
+            [...password.trim()].length >= 6 &&
+              /\p{Lu}/u.test(password) && /\p{Ll}/u.test(password) &&
+              /[0-9]/.test(password) && /[\p{P}\p{S}]/u.test(password),
+            "Gunakan 6–128 karakter dengan huruf besar, huruf kecil, angka, dan simbol.",
+          );
+}
 const derive = promisify(crypto.scrypt);
 const sha = (v) => crypto.createHash("sha256").update(v).digest("hex");
 const SECURITY = {
@@ -44,6 +52,10 @@ export class Market extends DurableObject {
       JSON.stringify({ version: 2, users: [], products: [], orders: [] }),
     );
     db.exec("CREATE TABLE IF NOT EXISTS delivery_photos(order_id INTEGER PRIMARY KEY, photo BLOB NOT NULL)");
+    db.exec("CREATE TABLE IF NOT EXISTS resets(uid INTEGER PRIMARY KEY, digest TEXT UNIQUE, expires INTEGER)");
+    this.supportEmail=(env.SUPPORT_EMAIL||"opasarkita@gmail.com").trim().toLowerCase();
+    this.resetOrigin=new URL(env.RESET_ORIGIN||"https://pasarkita.myskill.workers.dev").origin;
+    this.resetMail=sendGmail.bind(null,connect);
     this.mail = config(env);
     this.placesKey=env.GOOGLE_PLACES_API_KEY;
     this.otp = otpFactory(db, this.mail, sendGmail.bind(null, connect));
@@ -189,7 +201,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject claim delivered proof settle checkout chat cancel step review social"
+            "forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject claim delivered proof settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -207,6 +219,39 @@ async function beginActivation(profile, res) {
         salt,
         digest,
         photo;
+      if(a==="forgot"){
+        const address=str(b.email,254).toLowerCase();
+        check(mail.smtp&&this.resetOrigin.startsWith("https://"),"Layanan email belum tersedia.");
+        check(limit("forgot:"+req.ip,10,900000),"Tunggu sebelum mencoba kembali.");
+        const uid=read().users.findIndex(x=>x.email===address&&x.verifiedAt);
+        const allowed=limit("recovery:"+sha(address),3,900000);
+        db.prepare("DELETE FROM resets WHERE expires<=?").run(now());
+        if(uid>=0&&allowed){
+          const secret=crypto.randomBytes(32).toString("hex");
+          db.prepare("INSERT OR REPLACE INTO resets VALUES(?,?,?)").run(uid,sha(secret),now()+900000);
+          const text="Buka tautan ini untuk mengatur ulang kata sandi PasarKita. Berlaku 15 menit dan hanya sekali pakai.\n\n"+this.resetOrigin+"/#reset="+secret+"\n\nJangan bagikan tautan ini. Abaikan jika Anda tidak meminta perubahan.";
+          ctx.waitUntil(this.resetMail(mail,address,text,true).catch(()=>console.warn("Pengiriman email reset gagal")));
+        }
+        return res.json({sent:true});
+      }
+      if(a==="reset"){
+        const invalid="Tautan tidak berlaku atau sudah kedaluwarsa. Minta tautan baru.";
+        check(limit("reset:"+req.ip,15,900000)&&typeof b.token==="string"&&/^[a-f0-9]{64}$/.test(b.token),invalid);
+        const lookup=()=>db.prepare("SELECT uid FROM resets WHERE digest=? AND expires>?").get(sha(b.token),now());
+        check(lookup(),invalid);
+        validatePassword(b.password);
+        const salt=crypto.randomUUID();
+        const hash=(await derive(b.password,salt,64,{N:16384,r:8,p:5,maxmem:32*1024*1024})).toString("hex");
+        ctx.storage.transactionSync(()=>{
+          const row=lookup(),state=read();
+          check(row&&state.users[row.uid]?.verifiedAt,invalid);
+          Object.assign(state.users[row.uid],{salt,hash});
+          db.prepare("UPDATE market SET data=? WHERE id=1").run(JSON.stringify(state));
+          db.prepare("DELETE FROM sessions WHERE id=?").run(row.uid);
+          db.prepare("DELETE FROM resets WHERE uid=?").run(row.uid);
+        });
+        return res.json({changed:true});
+      }
       if (a && !auth && a !== "logout" && id === null)
         return res.status(401).json({ error: "Silakan masuk kembali" });
       if(["cart","fav","address","quote","checkout"].includes(a)&&read().users[id]?.category==="seller")
@@ -280,12 +325,7 @@ async function beginActivation(profile, res) {
           "Masukkan email dan kata sandi yang valid.",
         );
         if (a === "register")
-          check(
-            [...b.password.trim()].length >= 6 &&
-              /\p{Lu}/u.test(b.password) && /\p{Ll}/u.test(b.password) &&
-              /[0-9]/.test(b.password) && /[\p{P}\p{S}]/u.test(b.password),
-            "Gunakan 6–128 karakter dengan huruf besar, huruf kecil, angka, dan simbol.",
-          );
+          validatePassword(b.password);
         if (
           !limit("auth:" + req.ip, 20, 600000) ||
           !limit("mail:" + email, 8, 600000)
@@ -490,7 +530,7 @@ async function beginActivation(profile, res) {
       }
       quote=delivery({s,id,b,db,check,str,now});
       if(quote)return;
-      community=social.apply({s,id,b,media,db,check,str,limit});
+      community=social.apply({s,id,b,media,db,check,str,limit,supportEmail:this.supportEmail});
       if (a)
         db.prepare("update market set data=? where id=1").run(
           JSON.stringify(s),

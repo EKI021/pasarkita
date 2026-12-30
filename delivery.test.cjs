@@ -29,6 +29,8 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
   const state={users:["seller","buyer","courier","courier"].map((category,i)=>({
     category,shop:i?"":"Laut",name:"User "+i,verifiedAt:1,cart:{},fav:[],address:i?"":"Alamat pribadi"
   })),products:[{owner:0,id:0,name:"Ikan",price:10000,stock:50,img:"/photos/0",cat:11}],orders:[]};
+  state.users[1].email="buyer@example.test";
+  state.users[3].email="opasarkita@gmail.com";
   sql.prepare("UPDATE market SET data=?").run(JSON.stringify(state));
   const url=new URL("https://example.test/api");
   const tokens=state.users.map((_,index)=>{
@@ -157,6 +159,32 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
   await call(2,{action:"delivered",id,receivedBy:"Pembeli"});
   await call(1,{action:"step",id,n:5});
   assert.equal((await call(0)).orders[0].times.length,6);
+  await call(1,{action:"social",op:"support",peer:2,text:"Bantuan"});
+  assert.equal((await call(2)).community.support.length,0);
+  assert.equal((await call(3)).community.support[0].customer,1);
+  await call(3,{action:"social",op:"support",peer:1,text:"Balasan"});
+  assert.equal((await call(1)).community.support[1].agent,true);
+  market.ctx.waitUntil=()=>{};
+  market.mail.smtp=true;
+  let token;
+  market.resetMail=async(_,to,text)=>{
+    assert.equal(to,state.users[1].email);
+    token=text.match(/#reset=([a-f0-9]{64})/)[1];
+  };
+  const request={action:"forgot",email:state.users[1].email};
+  assert.deepEqual(await call(9,{...request,email:"unknown@example.test"}),await call(9,request));
+  const reset={action:"reset",password:"Valid1!",token};
+  await call(9,request);
+  await call(9,reset,400);
+  reset.token=token;
+  await call(9,{...reset,password:"abc"},400);
+  await call(9,reset);
+  await call(9,reset,400);
+  assert.equal((await call(1)).id,null);
+  assert.equal((await call(9,{action:"login",email:request.email,password:reset.password})).id,1);
+  await call(9,request);
+  sql.exec("UPDATE resets SET expires=0");
+  await call(9,{...reset,token},400);
 });
 
 test("Saran Google Maps dan pin memakai satu sesi dan kunci server",async t=>{

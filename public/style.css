@@ -915,3 +915,7 @@ dialog .primary:disabled {
 #messages{max-height:40vh;overflow:auto}
 #proofBox img{width:100%;max-height:50vh;object-fit:contain;border-radius:12px}
 @media(max-width:450px){.bar{gap:6px}.bar #logo{font-size:19px}.bar button[aria-label]{padding:5px}}
+.bar .chatLaunch,.chatLinks button{display:flex;align-items:center;gap:7px;color:#006942;background:#e5f7ed;border-radius:14px;font-weight:700;padding:10px 14px}
+.chatLinks{display:grid;gap:9px}
+.chatLinks button{padding:16px;justify-content:flex-start;gap:14px}
+@media(max-width:490px){.bar .chatLaunch{display:none}#mobile button{min-width:0;padding:5px 2px}}

@@ -135,15 +135,16 @@ function init() {
         "category",
       ),
   );
-  api();
+  api(undefined,{},resetToken?"reset":undefined);
 }
 function navigation(seller){
   el(
     "mobile",
-    (seller ? [["house","Beranda","home"],["store","Toko","seller"],["package","Pesanan","orders"],["bell","Notifikasi","alerts"],["user","Akun","account"]] : [
+    (seller ? [["house","Beranda","home"],["store","Toko","seller"],["package","Pesanan","orders"],["message-circle","Chat","inbox"],["user","Akun","account"]] : [
       ["house", "Beranda", "home"],
       ["layout-grid", "Kategori", "cats"],
       ["shopping-cart", "Keranjang", "cart"],
+      ["message-circle","Chat","inbox"],
       ["package", "Pesanan", "orders"],
       ["user", "Akun", "account"],
     ])
@@ -156,7 +157,7 @@ async function api(action, data = {}, dest, k) {
   if (
     action &&
     id === null &&
-    !["google", "register", "login", "verify", "resend"].includes(action)
+    !["forgot","reset","google", "register", "login", "verify", "resend"].includes(action)
   )
     return show("login");
   if (["verify", "resend"].includes(action))
@@ -176,6 +177,13 @@ async function api(action, data = {}, dest, k) {
     }
     if (!r.ok) throw Error(d.error || "Gagal memproses data");
     orderRevision++;
+    if(action==="forgot")return show("sent");
+    if(action==="reset"){
+      resetToken=null;
+      sessionStorage.removeItem("activation");
+      location.replace("/?passwordChanged=1");
+      return;
+    }
     if(action==="quote"){
       checkoutDraft={...data,...d};
       return show("confirmOrder");
@@ -206,6 +214,11 @@ async function api(action, data = {}, dest, k) {
     document.body.classList.toggle("signedOut", !!appMode && id === null);
     document.body.classList.remove("loading");
     render();
+    if(location.search==="?passwordChanged=1"){
+      history.replaceState(null,"","/");
+      show("login");
+      $("orderNotice").textContent="Kata sandi berhasil diubah. Silakan masuk kembali.";
+    }
     if (providers.practice && !$("practiceFlag")) {
       const flag = document.createElement("div");
       flag.id = "practiceFlag";
@@ -252,7 +265,7 @@ function note(s) {
   timer = setTimeout(() => el("toast", ""), 2700);
 }
 function render() {
-  const inboxButton=id==null?"":'<button aria-label="Pesan" title="Pesan" data-view="inbox">'+I("message-circle")+'</button>';
+  const inboxButton=id==null?"":'<button class="chatLaunch" aria-label="Chat" data-view="inbox">'+I("message-circle")+'Chat</button>';
   const seller=u.category==="seller";
   navigation(seller);
   document.body.classList.toggle("sellerMode",seller);
@@ -366,6 +379,11 @@ async function submitForm(e, a, d, k) {
       data.media=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>resolve("");reader.readAsDataURL(file)});
     }
   }
+  if(a==="reset"){
+    if(data.password!==data.confirm)return el("error","Kedua kata sandi harus sama.");
+    delete data.confirm;
+    data.token=resetToken;
+  }
   if(a==="review")data.stars=Number(data.stars);
   if((a==="dispatch"||a==="delivered")&&!data.img?.size)delete data.img;
   if(a==="dispatch"&&data.img&&data.removeQR)return el("error","Batalkan pilihan Hapus QRIS untuk mengganti gambar.");
@@ -404,7 +422,7 @@ function show(v, k) {
   if(u?.category==="seller"&&["cart","foodCart","checkout","foodCheckout","confirmOrder","fav","address","food","cats"].includes(v))v="seller";
   if (
     id === null &&
-    !["food", "detail", "post", "cats", "home", "login", "register", "verify"].includes(v)
+    !["forgot","reset","sent","food", "detail", "post", "cats", "home", "login", "register", "verify"].includes(v)
   )
     v = "login";
   view = v;
@@ -540,6 +558,7 @@ function show(v, k) {
         (u.shop?go("Titik jemput toko","pickup","link"):"")+
         (u.category==="seller"?"":go("Alamat penerima", "address")) +
         "<hr>" +
+        go(I("settings")+" Pengaturan akun","settings","stockBtn")+
         B("Keluar", () => api("logout", {}, "home"));
       break;
     case "verify":
@@ -722,8 +741,34 @@ function show(v, k) {
         (v==="alerts"?[...new Set(network.messages.filter(m=>m.to===id).reverse().map(m=>m.from))].map(i=>B("Pesan dari "+nick(i),()=>show("dm",i),"link")).join(""):"")+
         orderList();
       break;
+    case "settings":
+      t="Pengaturan akun";
+      s=go(I("key-round")+" Atur ulang kata sandi","forgot","stockBtn")+go("Bantuan aplikasi","support","link");
+      break;
+    case "forgot":
+      t="Atur ulang kata sandi";
+      s=form("forgot","<p>Kami akan mengirim tautan ke email yang terdaftar.</p>"+field("email","Email terdaftar","email",u.email||""),"Kirim tautan","sent");
+      break;
+    case "sent":
+      t="Periksa email Anda";
+      s="<p>Jika email terdaftar dan akun sudah aktif, tautan akan dikirim. Gunakan tautan terbaru dalam 15 menit. Periksa juga folder spam.</p>"+go("Kembali","home","link");
+      break;
+    case "reset":
+      t="Kata sandi baru";
+      s=form("reset",'<p>Gunakan 6–128 karakter dengan huruf besar, huruf kecil, angka, dan simbol.</p>'+
+        '<label>Kata sandi baru<input required type="password" name="password" minlength="6" maxlength="128" autocomplete="new-password"></label>'+
+        '<label>Ulangi kata sandi<input required type="password" name="confirm" maxlength="128" autocomplete="new-password"></label>',"Simpan kata sandi","login")+go("Minta tautan baru","forgot","link");
+      break;
+    case "stores":case "drivers":
+      t=v==="stores"?"Chat dengan toko":"Chat dengan kurir";
+      s=chatContacts(v);
+      break;
+    case "support":
+      t="Bantuan PasarKita";
+      s=supportChat(k);
+      break;
     case "inbox":
-      t="Pesan";s=inbox();break;
+      t="Chat";s=inbox();break;
     case "orderChat":
       if(!o)return show("inbox");
       t="Chat #PK"+o.id;s=orderChat(o);break;
@@ -775,7 +820,7 @@ function show(v, k) {
     s += go("Lanjutkan verifikasi email", "verify", "primary");
   if (v === "login" && activation?.pending)
     s = "<p>Gunakan kata sandi saat pertama mendaftar di situs ini. Akun lokal di komputer Anda terpisah.</p>" + s;
-  if (v === "login") s += go("Belum punya akun? Daftar", "register");
+  if (v === "login") s += go("Lupa kata sandi?","forgot","link")+go("Belum punya akun? Daftar", "register");
   if (v === "register") s += go("Sudah punya akun? Masuk", "login");
   el(
     "panel",
@@ -969,6 +1014,8 @@ function socialScreen(v,k){
   return [title,html+(network.posts.map((x,i)=>!x.deleted&&(v==="feed"||x.author===k)?momentCard(x,i):"").reverse().join("")||"<p>Belum ada unggahan.</p>")];
 }
 
+let resetToken=location.hash.match(/^#reset=([a-f0-9]{64})$/)?.[1];
+if(resetToken)history.replaceState(null,"",location.pathname);
 init();
 setInterval(refreshOrders, 8000);
 document.addEventListener("visibilitychange",refreshOrders);

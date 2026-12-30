@@ -39,10 +39,12 @@ exports.upload=async (src,check)=>{
   } catch {check(false,"Gunakan foto valid atau MP4 biasa maksimal 30 detik.");}
   return {data,video};
 };
-exports.apply=({s,id,b,media,db,check,str,limit})=>{
+exports.apply=({s,id,b,media,db,check,str,limit,supportEmail})=>{
   const {users,products,orders}=s;
   const net=s.social??={posts:[],threads:{},friends:[],messages:[]};
   const {posts,threads,friends,messages}=net;
+  const support=net.support??=[];
+  const agent=!!supportEmail&&!!users[id]?.verifiedAt&&users[id].email===supportEmail;
   const {op,target,peer}=b;
   const valid=i=>Number.isSafeInteger(i)&&!!users[i]?.verifiedAt;
   const pair=f=>f.from===id&&f.to===peer||f.to===id&&f.from===peer;
@@ -50,7 +52,11 @@ exports.apply=({s,id,b,media,db,check,str,limit})=>{
   const time=Date.now();
   if(b.action==="social"){
     check(valid(id)&&limit("social:"+id,60),"Masuk kembali atau tunggu sebentar.");
-    if(op==="publish"){
+    if(op==="support"){
+      const customer=agent?peer:id;
+      check(valid(customer)&&(!agent||support.some(m=>m.customer===customer)),"Percakapan CS tidak tersedia.");
+      support.push({customer,agent,text:str(b.text,500),time});
+    }else if(op==="publish"){
       check(media&&typeof b.caption==="string"&&b.caption.length<=500);
       const key=crypto.randomUUID();
       db.prepare("INSERT INTO moments VALUES(?,?,?)").run(key,+media.video,media.data.length);
@@ -66,7 +72,7 @@ exports.apply=({s,id,b,media,db,check,str,limit})=>{
       }else if(op==="remove"){
         check(link);friends.splice(friends.indexOf(link),1);
       }else{
-        check(link?.accepted || orders.some(o=>!o.cancel&&[id,peer].every(i=>[o.owner,o.buyer,o.courier].includes(i))),"Tambahkan sebagai teman sebelum mengirim pesan.");
+        check(users[peer].shop || messages.some(pair) || link?.accepted || orders.some(o=>!o.cancel&&[id,peer].every(i=>[o.owner,o.buyer,o.courier].includes(i))),"Tambahkan sebagai teman sebelum mengirim pesan.");
         messages.push({from:id,to:peer,text:str(b.text,500),time});
       }
     }else{
@@ -98,6 +104,7 @@ exports.apply=({s,id,b,media,db,check,str,limit})=>{
   return {
     people:users.map((u,i)=>valid(i)&&(id!==null||u.shop||posts.some(p=>p.author===i))?{name:u.name,shop:u.shop,category:u.category}:null),
     posts,threads:Object.fromEntries(Object.entries(threads).map(([key,t])=>[key,{...t,likes:t.likes.length,liked:t.likes.includes(id)}])),
+    agent,support:support.filter(m=>agent||m.customer===id),
     friends:friends.filter(mine),messages:messages.filter(mine)
   };
 };

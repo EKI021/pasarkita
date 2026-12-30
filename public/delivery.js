@@ -207,15 +207,16 @@ async function refreshOrders(){
     if(revision!==orderRevision||d.id!==id)return;
     const changed=JSON.stringify(d.orders)!==JSON.stringify(orders);
     const dmChanged=JSON.stringify(d.community.messages)!==JSON.stringify(network.messages);
-    if(!changed&&!dmChanged)return;
+    const supportChanged=JSON.stringify(d.community.support)!==JSON.stringify(network.support);
+    if(!changed&&!dmChanged&&!supportChanged)return;
     const updated=d.orders.find(x=>JSON.stringify(x)!==JSON.stringify(orders.find(y=>y.id===x.id)));
     const chat=updated?.messages?.length>(orders.find(o=>o.id===updated.id)?.messages?.length||0);
     orders=d.orders;network=d.community;products=d.products;
     render();
-    const text=updated?"#PK"+updated.id+" · "+(chat?"Pesan baru":orderStatus(updated)):dmChanged?"Pesan pribadi baru":"Daftar pesanan diperbarui";
+    const text=updated?"#PK"+updated.id+" · "+(chat?"Pesan baru":orderStatus(updated)):supportChanged?"Pesan bantuan baru":dmChanged?"Pesan pribadi baru":"Daftar pesanan diperbarui";
     const panel=$("panel");
     if(!panel.open){note(text);return}
-    if(["orders","track","alerts","dm","seller","orderChat","inbox"].includes(view)&&!panel.querySelector("input:focus,textarea:focus,details.reviews[open],#proofBox img")&&
+    if(["orders","track","alerts","dm","seller","orderChat","inbox","support"].includes(view)&&!panel.querySelector("input:focus,textarea:focus,details.reviews[open],#proofBox img")&&
        ![...panel.querySelectorAll("input,textarea")].some(x=>x.type!=="hidden"&&x.value)){
       const scroll=panel.scrollTop;
       show(view,key);
@@ -245,7 +246,9 @@ function inbox(){
     rows.push({title:"#PK"+order.id+" · "+esc(order.shop||"Pesanan"),m:order.messages.at(-1),
       open:()=>show("orderChat",order.id)});
   }
-  return go(I("users")+" Mulai pesan pribadi","friends","link")+
+  return '<div class="chatLinks">'+go(I("store")+"Chat dengan toko","stores")+
+    go(I("truck")+"Chat dengan kurir","drivers")+go(I("headphones")+"Bantuan aplikasi · Chat CS","support")+
+    '</div><h3>Percakapan</h3>'+go(I("users")+" Mulai pesan pribadi","friends","link")+
     (rows.sort((a,b)=>(b.m?.time||0)-(a.m?.time||0)).map(({title,m,open})=>
       B(I("message-circle")+'<span><b>'+title+'</b><small>'+esc(m?.text||"Buka chat pesanan")+'</small></span>',open,"inboxRow")).join("")||"<p>Belum ada percakapan.</p>");
 }
@@ -297,4 +300,29 @@ function orderReviews(o){
   return (buyer?"<h3>Beri ulasan</h3>"+o.items.map(p=>rating("Produk · "+esc(p.name),"",p.id)).join(""):"")+
     rating("Toko · "+esc(o.shop||"Penjual"),"store")+(o.courier!=null?rating("Kurir · "+nick(o.courier),"courier"):"")+
     (o.review?"<p>Ulasan · "+esc(o.review)+"</p>":"");
+}
+
+function chatContacts(view){
+  const store=view==="stores";
+  const assigned=new Set(orders.filter(o=>!o.cancel&&!o.offer).map(o=>o.courier));
+  const buttons=network.people.map((person,i)=>{
+    if(!person||i===id||!(store?person.shop:assigned.has(i)))return "";
+    return B(I("message-circle")+esc(store?person.shop:person.name),()=>show("dm",i),"inboxRow");
+  }).join("");
+  return go("Kembali ke Chat","inbox","link")+(buttons||(store?"<p>Belum ada toko lain.</p>":"<p>Kurir muncul setelah mengambil pesanan Anda.</p>"));
+}
+function supportChat(peer){
+  const {agent,support=[]}=network;
+  const back=go("Kembali ke Chat","inbox","link");
+  if(agent&&peer==null){
+    const users=[...new Set([...support].reverse().map(m=>m.customer))];
+    return back+(users.map(i=>B(I("message-circle")+nick(i)+" · #"+i,()=>show("support",i),"inboxRow")).join("")||"<p>Belum ada pesan bantuan.</p>");
+  }
+  const customer=agent?peer:id;
+  return (agent?go("Semua permintaan","support","link"):back)+
+    '<p>Tim CS akan membalas di sini. Jangan kirim kata sandi, tautan reset, atau OTP.</p><div id="messages">'+
+    support.filter(m=>m.customer===customer).map(m=>'<div class="bubble '+(m.agent===agent?"mine":"")+'"><b>'+
+      (m.agent?"CS PasarKita":nick(customer))+'</b><br>'+esc(m.text)+'<br><small>'+when(m.time)+'</small></div>').join("")+
+    '</div>'+form("social",'<input type="hidden" name="op" value="support"><input type="hidden" name="peer" value="'+customer+'">'+
+      '<textarea name="text" required maxlength="500" aria-label="Pesan bantuan" placeholder="Tulis pesan…"></textarea>',"Kirim pesan","support",customer);
 }
