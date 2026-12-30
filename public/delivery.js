@@ -48,7 +48,7 @@ function checkoutDetails(){
   const {rows}=checkoutDraft;
   return maps(checkoutDraft.destination,"Cek tujuan di Google Maps")+
     (checkoutDraft.kitchenNote?"<p>Catatan dapur · "+esc(checkoutDraft.kitchenNote)+"</p>":"")+
-    "<p>"+esc(checkoutDraft.address)+"</p>"+rows.map(r=>'<section class="deliveryCard"><b>'+esc(r.shop)+'</b><small>'+distanceLabel(r.meters)+'</small>'+
+    "<p><b>"+esc(checkoutDraft.recipient)+"</b><br>"+esc(checkoutDraft.address)+"</p>"+rows.map(r=>'<section class="deliveryCard"><b>'+esc(r.shop)+'</b><small>'+distanceLabel(r.meters)+'</small>'+
       '<div>Produk · '+rp(r.total-r.fee)+'</div><div>Ongkir · '+rp(r.fee)+'</div><strong>'+rp(r.total)+'</strong></section>').join("")+
     '<div class="box">Total '+esc(checkoutDraft.method)+' · <b>'+rp(rows.reduce((v,r)=>v+r.total,0))+'</b></div>'+
     (checkoutDraft.method==="COD"?"Bayar ke kurir saat diterima.":"Bayar per toko melalui detail pesanan setelah dibuat. Penjual memeriksa pembayaran secara manual.")+
@@ -118,7 +118,7 @@ function shareTools(dm,k){
 }
 function trackInfo(o){
   const members=[[o.owner,"Toko"],[o.buyer,"Pembeli"],[o.courier,"Kurir"]].filter(([i])=>i!=null&&i!==id);
-  return '<section class="deliveryCard"><strong>'+orderStatus(o)+'</strong>'+esc(o.address)+
+  return '<section class="deliveryCard"><strong>'+orderStatus(o)+'</strong>'+(o.recipient?'<b>Penerima · '+esc(o.recipient)+'</b>':'')+esc(o.address)+
     '<div>'+o.method+' · '+rp(o.total)+'</div><small>Termasuk ongkir '+rp(o.fee||0)+' · '+distanceLabel(o.meters)+'</small>'+
     (o.pickupAddress?"<span>Jemput di "+esc(o.pickupAddress)+"</span>":"")+
     (o.pickup?mapPreview(o.pickup,"Titik jemput")+mapPreview(o.destination,"Tujuan")+

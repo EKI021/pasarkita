@@ -14,6 +14,12 @@ export function fare(start,end){
   const meters=Math.ceil(12742000*Math.asin(Math.min(1,Math.sqrt(h))));
   return {meters,fee:Math.max(1,Math.ceil(meters/2000))*2000};
 }
+export function receiver(b,check,str,required=true){
+  check(typeof b.recipient==="string"&&b.recipient.trim()&&b.recipient.length<=80,"Isi nama penerima, maksimal 80 karakter.");
+  check(typeof b.address==="string"&&b.address.trim()&&b.address.length<=240,"Isi alamat lengkap penerima, maksimal 240 karakter.");
+  const destination=required||b.destination?point(b.destination,check):"";
+  return {recipient:str(b.recipient,80),address:str(b.address,240),destination};
+}
 export function delivery({s,id,b,db,check,str,now}){
   const {users,products,orders}=s,u=users[id],a=b.action;
   if(a==="pickup"||a==="dispatch"){
@@ -37,10 +43,11 @@ export function delivery({s,id,b,db,check,str,now}){
     }
   }
   if(a==="checkout"||a==="quote"){
+    if(a==="checkout")check(b.signature,"Tampilan checkout sudah lama. Muat ulang halaman untuk menghitung ongkir.");
     const food=b.basket==="food";
     const basket=food?(u.foodCart||{}):u.cart;
     check(b.cart===JSON.stringify(basket),"Keranjang berubah. Muat ulang halaman.");
-    const destination=point(b.destination,check),address=str(b.address,240);
+    const {destination,address,recipient}=receiver(b,check,str);
     const groups=new Map();
     for(const [key,qty] of Object.entries(basket)){
       const {img,...p}=products[key],seller=users[p.owner];
@@ -52,7 +59,7 @@ export function delivery({s,id,b,db,check,str,now}){
       const target=b.method==="QRIS"?seller.qris:b.method==="Transfer"?seller.bank:"COD";
       check(target,"Metode belum tersedia di "+seller.shop+". Pilih COD atau hubungi toko.");
       if(!groups.has(p.owner))groups.set(p.owner,{owner:p.owner,shop:seller.shop,pickup:seller.pickup,pickupAddress:seller.pickupAddress||"",
-        destination,address,method:b.method,target,...fare(seller.pickup,destination),total:0,items:[]});
+        destination,address,recipient,method:b.method,target,...fare(seller.pickup,destination),total:0,items:[]});
       const row=groups.get(p.owner);
       row.items.push({...p,qty});
       row.total+=p.price*qty;
@@ -73,7 +80,7 @@ export function delivery({s,id,b,db,check,str,now}){
       for(const item of row.items)products[item.id].stock-=item.qty;
       orders.unshift({...row,id:1001+orders.length,buyer:id,payment:b.method==="COD"?"cod":"waiting",times:[now()],messages:[]});
     }
-    u.address=address;
+    Object.assign(u,{recipient,address,destination});
     if(food)u.foodCart={};
     else u.cart={};
   }

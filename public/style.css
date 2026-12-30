@@ -889,3 +889,8 @@ dialog .primary:disabled {
 .foodEmpty p,.kitchen p{margin:5px 0;color:#526457}
 .kitchen{background:#fff4d9;padding:16px;border-radius:15px;margin:12px 0}
 .foodBag{position:sticky;bottom:0}
+.recipientPin .stockBtn{background:#e1f4eb;color:#006c48;display:flex;gap:8px;justify-content:center;align-items:center;padding:12px;border-radius:12px}
+.recipientPin input{margin-bottom:0}
+.recipientPin [hidden],#pinLinks:empty,#pinStatus:empty{display:none}
+#pinLinks{display:flex;gap:6px;flex-wrap:wrap;justify-content:space-between}
+#pinStatus{font-size:13px;color:#526457}

@@ -5,3 +5,8 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(self)
   Content-Security-Policy: default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; frame-src https://www.openstreetmap.org https://accounts.google.com/gsi/; connect-src 'self' https://accounts.google.com/gsi/; style-src https://accounts.google.com/gsi/style 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
   Strict-Transport-Security: max-age=31536000
+
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache

@@ -43,17 +43,22 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
     return out;
   }
   const img="data:image/png;base64,"+require("node:fs").readFileSync("public/c0.png").toString("base64");
-  await call(0,{action:"address",address:"Alamat pribadi"});
+  await call(0,{action:"address",recipient:"Pemilik",address:"Alamat pribadi"});
   assert.equal((await call(1)).products[0].pickupReady,false);
   await call(1,{action:"pickup",pickup:"-6,106"},400);
   await call(0,{action:"pickup",pickup:"-96,106"},400);
   await call(1,{action:"cart",id:0,delta:1});
-  const quote={action:"quote",cart:'{"0":1}',address:"Rumah",destination:"-6.02,106",method:"COD"};
+  const quote={action:"quote",cart:'{"0":1}',recipient:"Penerima",address:"Rumah",destination:"-6.02,106",method:"COD"};
   assert.match((await call(1,quote,400)).error,/titik jemput/);
   await call(0,{action:"pickup",pickup:"-6, 106",pickupAddress:"Gerbang toko"});
   const refreshed=await call(1);
   assert.equal(refreshed.products[0].pickupReady,true);
   assert.equal(refreshed.products[0].pickup,undefined);
+  await call(1,{...quote,recipient:" "},400);
+  await call(1,{...quote,destination:""},400);
+  const saved=await call(1,{action:"address",recipient:"Nama lain",address:"Alamat manual"});
+  assert.equal(saved.u.recipient,"Nama lain");
+  assert.equal(saved.u.destination,"");
   assert.equal((await call(1,quote)).rows[0].fee,4000);
   await call(1,{action:"cart",id:0,delta:-1});
   await call(0,{action:"dispatch",bank:"Bank test",img,pickup:"-6,106"});
@@ -64,12 +69,15 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
   assert.ok(seller.u.qris);
   for(const method of ["COD","Transfer","QRIS"]){
     await call(1,{action:"cart",id:0,delta:1});
-    const data={cart:'{"0":1}',address:"Rumah",destination:"-6.02,106",method};
+    const data={cart:'{"0":1}',recipient:"Penerima",address:"Rumah",destination:"-6.02,106",method};
     const q=await call(1,{...data,action:"quote"});
     assert.equal(q.rows[0].total,14000);
     await call(1,{...data,signature:"invalid",action:"checkout"},400);
     const {orders}=await call(1,{...data,signature:q.signature,action:"checkout"});
     const id=orders[0].id;
+    assert.equal(orders[0].recipient,"Penerima");
+    assert.equal(orders[0].address,"Rumah");
+    assert.equal((await call(0)).orders[0].recipient,"Penerima");
     assert.equal((await call(0)).orders[0].id,id);
     const step=(actor,n,status)=>call(actor,{id,action:"step",n},status);
     if(method!=="COD"){
@@ -80,7 +88,7 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
     }
     await step(0,1); await step(0,2);
     const offer=(await call(2)).orders[0];
-    assert.ok(offer.offer && !offer.address && !offer.messages);
+    assert.ok(offer.offer && !offer.recipient && !offer.destination && !offer.address && !offer.messages);
     await call(2,{action:"claim",id});
     await call(3,{action:"claim",id},400);
     await call(3,{action:"chat",id,text:"test"},400);
@@ -101,7 +109,7 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
   await call(0,{action:"product",food:"Camilan",cat:"2",prep:"10",name:"Uji",desc:"Uji",price:"10000",stock:"4",img});
   await call(1,{action:"cart",id:0,delta:1});
   await call(1,{action:"cart",id:1,delta:1});
-  const food={basket:"food",cart:'{"1":1}',destination:"-6.02,106",address:"Uji",method:"COD",kitchenNote:"Tanpa saus"};
+  const food={basket:"food",cart:'{"1":1}',destination:"-6.02,106",recipient:"Penerima",address:"Uji",method:"COD",kitchenNote:"Tanpa saus"};
   await call(0,{action:"kitchen",open:false});
   await call(1,{...food,action:"quote"},400);
   await call(0,{action:"kitchen",open:true});

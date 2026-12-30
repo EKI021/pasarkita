@@ -178,7 +178,7 @@ async function api(action, data = {}, dest, k) {
       checkoutDraft={...data,...d};
       return show("confirmOrder");
     }
-    if(action==="logout"||action==="checkout")checkoutDraft=null;
+    if(["logout","address","checkout","login","verify","cart"].includes(action))checkoutDraft=null;
     if (d.challenge) d.retryAt = Date.now() + 60000;
     if (d.pending || d.challenge) {
       activation = d;
@@ -332,6 +332,11 @@ async function shrink(file, max) {
 async function submitForm(e, a, d, k) {
   e.preventDefault();
   let data = Object.fromEntries(new FormData(e.target));
+  if(a==="quote"||a==="address"){
+    data.destination=fromMaps(data.destination);
+    data.recipient=data.recipient.trim();
+    data.address=data.address.trim();
+  }
   if(a==="step"){data.n=Number(data.n);data.prep=Number(data.prep)}
   if(a==="social"){
     for(const n of ["parent","peer","stars"])if(n in data)data[n]=Number(data[n]);
@@ -482,8 +487,7 @@ function show(v, k) {
       }
       s=cart.map(p=>item(p,"× "+basket[p.id])).join("")+
         '<div class="box">Subtotal '+rp(total)+'<br>Ongkir Rp2.000 per 2 km per toko, dibulatkan ke atas. Minimum Rp2.000.</div>'+
-        form("quote",(isFood?'<input type="hidden" name="basket" value="food"><label>Catatan untuk dapur (opsional)<textarea maxlength="240" name="kitchenNote">'+esc(checkoutDraft?.kitchenNote||"")+'</textarea></label>':"")+field("address","Nama penerima & alamat","text",checkoutDraft?.address||u.address)+
-          positionField("destination","Koordinat tujuan",checkoutDraft?.destination)+
+        form("quote",(isFood?'<input type="hidden" name="basket" value="food"><label>Catatan untuk dapur (opsional)<textarea maxlength="240" name="kitchenNote">'+esc(checkoutDraft?.kitchenNote||"")+'</textarea></label>':"")+recipientFields(checkoutDraft,true)+
           '<label>Pembayaran<select name="method"><option>COD</option><option>QRIS</option><option>Transfer</option></select></label>'+
           '<small>Alamat dan koordinat dibagikan kepada toko dan kurir yang mengambil tugas.</small>',"Hitung ongkir","confirmOrder");
       break;
@@ -612,7 +616,7 @@ function show(v, k) {
       t = "Alamat penerima";
       s = (u.shop?pickupStatus()+"<p>Alamat di bawah digunakan saat Anda berbelanja.</p>":"")+form(
         "address",
-        field("address", "Alamat", "text", u.address),
+        recipientFields(null,false),
         "Simpan",
         "home",
       );
@@ -778,6 +782,7 @@ function show(v, k) {
   );
   icons();
   $("panel").showModal();
+  if($("pinStatus"))bindRecipient();
   if(v==="pickup"||v==="dispatch"){
     $("panel").querySelector('[name="pickup"]').oninput=checkPickup;
     checkPickup();

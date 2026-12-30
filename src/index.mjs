@@ -1,4 +1,4 @@
-import { delivery, visibleOrders } from "./delivery.mjs";
+import { delivery, visibleOrders, receiver } from "./delivery.mjs";
 import { connect } from "cloudflare:sockets";
 import { sendGmail } from "./gmail.mjs";
 import { DurableObject } from "cloudflare:workers";
@@ -408,7 +408,7 @@ async function beginActivation(profile, res) {
           /^\d{1,3}$/.test(b.stock) && +b.stock >= min,
           "Stok harus berupa bilangan bulat " + min + "–999 unit.");
       }
-      if (a === "address") u.address = str(b.address, 240);
+      if (a === "address") Object.assign(u,receiver(b,check,str,false));
       if (a === "shop" && !u.shop) u.shop = str(b.shop, 45);
       if (a === "kitchen") {
         check(u.category==="seller" && u.shop && u.pickup, "Atur titik jemput toko terlebih dahulu.");
