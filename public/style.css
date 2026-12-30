@@ -869,3 +869,23 @@ dialog .primary:disabled {
 #orderNotice:not(:empty){background:#fff3c7;border-radius:12px;padding:10px 14px;color:#694509}
 .mapPreview summary{cursor:pointer;font-weight:700;color:#07593d}
 .mapPreview iframe{display:block;border:0;border-radius:12px;width:100%;height:215px;margin:10px 0}
+
+.foodEntry,.foodHead{background:linear-gradient(110deg,#054333,#08764b);color:white;border-radius:18px;padding:17px 20px;margin:14px 0;text-align:left}
+.foodEntry{display:flex;width:100%;align-items:center;gap:14px}
+.foodEntry strong{font-size:21px;letter-spacing:-.6px}
+.foodEntry em{color:#ffda8f;font-style:normal}
+.foodEntry small,.foodHead small{display:block;color:#e0f6e8;font-weight:500}
+.foodEntry>svg,.foodTile>svg{margin-left:auto;flex-shrink:0}
+.foodIcon{background:#ffdf99;color:#154730;display:grid;place-items:center;padding:12px;border-radius:14px}
+.foodHead>div{display:flex;align-items:center;gap:10px}
+.foodHead h3{margin:0 0 6px;color:white}
+.foodTile{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:14px 0;border-bottom:1px solid #e5ede5;white-space:normal}
+.foodTile img{width:82px;height:82px;border-radius:16px;object-fit:cover}
+.foodTile span{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.foodTile b{color:#007b4e}
+.foodTile small{font-weight:500}
+.foodEmpty{text-align:center;padding:28px 16px;background:#f5f8f3;border-radius:18px}
+.foodEmpty svg{width:52px;height:52px;color:#08764b}
+.foodEmpty p,.kitchen p{margin:5px 0;color:#526457}
+.kitchen{background:#fff4d9;padding:16px;border-radius:15px;margin:12px 0}
+.foodBag{position:sticky;bottom:0}

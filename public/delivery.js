@@ -28,17 +28,19 @@ const distanceLabel=m=>m==null?"Tanpa data jarak":m+" m · garis lurus";
 function checkoutDetails(){
   const {rows}=checkoutDraft;
   return maps(checkoutDraft.destination,"Cek tujuan di Google Maps")+
+    (checkoutDraft.kitchenNote?"<p>Catatan dapur · "+esc(checkoutDraft.kitchenNote)+"</p>":"")+
     "<p>"+esc(checkoutDraft.address)+"</p>"+rows.map(r=>'<section class="deliveryCard"><b>'+esc(r.shop)+'</b><small>'+distanceLabel(r.meters)+'</small>'+
       '<div>Produk · '+rp(r.total-r.fee)+'</div><div>Ongkir · '+rp(r.fee)+'</div><strong>'+rp(r.total)+'</strong></section>').join("")+
     '<div class="box">Total '+esc(checkoutDraft.method)+' · <b>'+rp(rows.reduce((v,r)=>v+r.total,0))+'</b></div>'+
     (checkoutDraft.method==="COD"?"Bayar ke kurir saat diterima.":"Bayar per toko melalui detail pesanan setelah dibuat. Penjual memeriksa pembayaran secara manual.")+
-    B("Buat pesanan",()=>{const {rows,...payload}=checkoutDraft;api("checkout",payload,"orders")},"primary")+go("Ubah tujuan atau pembayaran","checkout");
+    B("Buat pesanan",()=>{const {rows,...payload}=checkoutDraft;api("checkout",payload,"orders")},"primary")+go("Ubah tujuan atau pembayaran",checkoutDraft.basket==="food"?"foodCheckout":"checkout");
 }
 function orderStatus(o){
   if(o.offer)return "Tersedia untuk dijemput";
   if(o.cancel)return "Dibatalkan";
   if(o.payment==="waiting")return "Menunggu pembayaran";
   if(o.payment==="checking")return "Periksa pembayaran";
+  if(o.food&&o.times.length===2)return "Sedang dimasak";
   if(o.times.length===4&&o.courier==null)return "Perlu kurir";
   if(o.times.length===3)return o.courier==null?"Mencari kurir":"Kurir menuju toko";
   return statusList[o.times.length-1];
@@ -57,7 +59,7 @@ function settlement(o){
     (receiver?B("Konfirmasi penerimaan",()=>{if(confirm("Sudah menerima "+rp(amount)+"?"))api("settle",{id:o.id},"track",o.id)},"primary"):""))+'</section>';
 }
 function orderList(){
-  return orders.map(o=>'<section class="deliveryCard"><small>#PK'+o.id+' · '+esc(o.shop||network.people[o.owner]?.shop||"Toko")+'</small><strong>'+orderStatus(o)+'</strong>'+
+  return orders.map(o=>'<section class="deliveryCard"><small>'+(o.food?"Pasar Food · ":"")+'#PK'+o.id+' · '+esc(o.shop||network.people[o.owner]?.shop||"Toko")+'</small><strong>'+orderStatus(o)+'</strong>'+
     (o.offer?esc(o.method)+" · "+distanceLabel(o.meters)+" · Ongkir "+rp(o.fee||0)+
        B("Ambil tugas",()=>api("claim",{id:o.id},"track",o.id),"primary"):
        '<span>'+esc(o.items[0].name)+' · '+rp(o.total)+'</span>'+
@@ -101,6 +103,7 @@ function trackInfo(o){
     '<div>'+o.method+' · '+rp(o.total)+'</div><small>Termasuk ongkir '+rp(o.fee||0)+' · '+distanceLabel(o.meters)+'</small>'+
     (o.pickup?mapPreview(o.pickup,"Titik jemput")+mapPreview(o.destination,"Tujuan")+
     '<a class="mapLink" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(o.pickup)+'&destination='+encodeURIComponent(o.destination)+'">Lihat rute di Google Maps ↗</a>':"")+'</section>'+
+    (o.food?'<div class="kitchen"><b>Pasar Food · Persiapan '+o.prep+' menit</b>'+(o.kitchenNote?'<p>Catatan dapur · '+esc(o.kitchenNote)+'</p>':'')+'</div>':'')+
     paymentUI(o)+settlement(o)+(o.cancel?"":members.map(([i,label])=>B("Chat "+label+" · "+nick(i),()=>show("dm",i),"link")).join(" "));
 }
 async function refreshOrders(){

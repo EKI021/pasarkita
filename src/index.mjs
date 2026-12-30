@@ -186,7 +186,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "google verify resend login register logout address shop fav cart product stock dispatch quote pay approve reject claim settle checkout chat cancel step review social"
+            "google verify resend login register logout address shop kitchen fav cart product stock dispatch quote pay approve reject claim settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -410,18 +410,34 @@ async function beginActivation(profile, res) {
       }
       if (a === "address") u.address = str(b.address, 240);
       if (a === "shop" && !u.shop) u.shop = str(b.shop, 45);
+      if (a === "kitchen") {
+        check(u.category==="seller" && u.shop && u.pickup, "Atur titik jemput toko terlebih dahulu.");
+        check(typeof b.open==="boolean","Pilih status restoran.");
+        u.foodOpen=b.open;
+      }
       if (a === "fav")
         u.fav = u.fav.includes(p.id)
           ? u.fav.filter((x) => x !== p.id)
           : [...u.fav, p.id];
       if (a === "cart") {
         check(p.owner !== id, "Gunakan akun pembeli untuk produk sendiri");
-        let qty = (u.cart[p.id] || 0) + (b.delta === 1 ? 1 : -1);
+        const basket = p.food ? (u.foodCart ??= {}) : u.cart;
+        if(p.food && b.delta===1){
+          check(users[p.owner].foodOpen, "Restoran sedang tutup.");
+          check(Object.keys(basket).every(k=>products[k].owner===p.owner),
+            "Selesaikan atau kosongkan pesanan restoran sebelumnya di Keranjang Food.");
+        }
+        let qty = (basket[p.id] || 0) + (b.delta === 1 ? 1 : -1);
         check(qty <= p.stock || b.delta === -1, "Stok tidak cukup");
-        if (qty > 0) u.cart[p.id] = qty;
-        else delete u.cart[p.id];
+        if (qty > 0) basket[p.id] = qty;
+        else delete basket[p.id];
       }
       if (a === "product") {
+        if(b.food){
+          check(u.foodOpen && u.pickup && +b.cat===2, "Aktifkan Pasar Food dan atur titik jemput.");
+          check(["Makanan utama","Camilan","Minuman","Dessert","Paket"].includes(b.food),"Pilih kategori menu.");
+          check(/^\d{1,3}$/.test(b.prep) && +b.prep>=1 && +b.prep<=180,"Waktu masak 1–180 menit.");
+        }
         const amount = typeof b.price === "string" ? b.price.trim() : b.price;
         const price = typeof amount === "number" ? amount :
           typeof amount === "string" && /^(?:\d{1,10}|[1-9]\d{0,2}(?:\.\d{3}){1,3})$/.test(amount)
@@ -438,6 +454,7 @@ async function beginActivation(profile, res) {
           stock: +b.stock,
           img: "/photos/" + products.length,
           cat: +b.cat,
+          ...(b.food ? {food:b.food,prep:+b.prep} : {}),
           desc,
         });
       }
@@ -476,7 +493,7 @@ async function beginActivation(profile, res) {
         u: profile,
         community,canIncreaseStock: true,
         providers,
-        products: products.map((p) => ({ ...p, shop: users[p.owner].shop })),
+        products: products.map((p) => ({ ...p, shop: users[p.owner].shop, ...(p.food ? {open:!!users[p.owner].foodOpen} : {}) })),
         orders: visibleOrders(orders,id,users),
       });
     } catch (e) {

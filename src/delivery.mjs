@@ -32,11 +32,15 @@ export function delivery({s,id,b,db,check,str,now}){
     }
   }
   if(a==="checkout"||a==="quote"){
-    check(b.cart===JSON.stringify(u.cart),"Keranjang berubah. Muat ulang halaman.");
+    const food=b.basket==="food";
+    const basket=food?(u.foodCart||{}):u.cart;
+    check(b.cart===JSON.stringify(basket),"Keranjang berubah. Muat ulang halaman.");
     const destination=point(b.destination,check),address=str(b.address,240);
     const groups=new Map();
-    for(const [key,qty] of Object.entries(u.cart)){
+    for(const [key,qty] of Object.entries(basket)){
       const {img,...p}=products[key],seller=users[p.owner];
+      check(Boolean(p.food)===food,"Periksa jenis keranjang.");
+      if(food)check(seller.foodOpen,"Restoran sedang tutup. Silakan coba lagi nanti.");
       check(seller.pickup,"Toko "+seller.shop+" belum mengatur titik jemput. Hubungi penjual.");
       check(p.stock>=qty,"Stok berubah. Periksa keranjang.");
       check(["COD","QRIS","Transfer"].includes(b.method),"Pilih metode pembayaran.");
@@ -50,6 +54,12 @@ export function delivery({s,id,b,db,check,str,now}){
     }
     check(groups.size,"Keranjang kosong.");
     const rows=[...groups.values()];
+    if(food){
+      check(rows.length===1,"Pilih satu restoran per pesanan.");
+      rows[0].food=true;
+      rows[0].prep=Math.max(...rows[0].items.map(i=>i.prep));
+      rows[0].kitchenNote=b.kitchenNote?str(b.kitchenNote,240):"";
+    }
     for(const row of rows)row.total+=row.fee;
     const signature=crypto.createHash("sha256").update(JSON.stringify(rows)).digest("hex");
     if(a==="quote")return {signature,rows:rows.map(({shop,meters,fee,total})=>({shop,meters,fee,total}))};
@@ -59,7 +69,8 @@ export function delivery({s,id,b,db,check,str,now}){
       orders.unshift({...row,id:1001+orders.length,buyer:id,payment:b.method==="COD"?"cod":"waiting",times:[now()],messages:[]});
     }
     u.address=address;
-    u.cart={};
+    if(food)u.foodCart={};
+    else u.cart={};
   }
   if(!["settle","pay","approve","reject","claim","step","chat","cancel","review"].includes(a))return;
   const o=orders.find(v=>v.id===b.id);
@@ -94,6 +105,10 @@ export function delivery({s,id,b,db,check,str,now}){
   if(a==="step"){
     check(n===b.n&&(n<=2?seller:n<=4?courier:n===5&&buyer),"Tahap pesanan berubah atau akses ditolak.");
     check(o.method==="COD"||o.payment==="paid","Verifikasi pembayaran dahulu.");
+    if(n===1&&o.food){
+      check(Number.isInteger(b.prep)&&b.prep>0&&b.prep<=180,"Isi waktu masak 1–180 menit.");
+      o.prep=b.prep;
+    }
     if(n===5&&o.method==="COD"){o.payment="paid";o.paidAt=now()}
     o.times.push(now());
   }
@@ -108,11 +123,11 @@ export function visibleOrders(orders,id,users){
   return orders.flatMap(o=>{
     if(o.buyer===id||o.owner===id)return [o];
     if(o.courier===id){
-      const {target,reference,...visible}=o;
+      const {target,reference,kitchenNote,...visible}=o;
       return [visible];
     }
     if(users[id].category==="courier"&&[3,4].includes(o.times.length)&&!o.cancel&&o.courier==null)
-      return [{id:o.id,offer:true,method:o.method,shop:users[o.owner].shop,meters:o.meters,fee:o.fee}];
+      return [{id:o.id,offer:true,food:!!o.food,method:o.method,shop:users[o.owner].shop,meters:o.meters,fee:o.fee}];
     return [];
   });
 }

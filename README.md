@@ -23,3 +23,12 @@ Gunakan tiga profil browser terpisah agar sesi tidak saling mengganti. Biarkan t
 7. Gunakan Chat pesanan untuk ketiga pihak atau pesan pribadi untuk peserta dan teman. Bagikan GPS mengirim titik sesaat. Pratinjau peta memakai OpenStreetMap saat dibuka. Navigasi membuka Google Maps. Bagikan nomor menampilkan nomor ke peserta dan tombol telepon membuka dialer perangkat. Jangan bagikan lokasi rumah atau nomor pribadi di luar pihak yang dipercaya.
 
 Pesanan lama tidak dikenai biaya baru. Untuk pesanan lama tanpa koordinat gunakan Bagikan GPS lewat chat. Uji lokal dengan npm test dan npm run build.
+
+## Pasar Food v2.2.0
+
+Katalog dimulai kosong. Tidak ada data contoh yang dipasang. Produk dalam kategori Makanan lama tetap tersedia sebagai belanja biasa. Seluruh akun, stok dan pesanan lama tetap memakai database yang sama.
+
+1. Penjual membuka Toko Saya, mengatur titik jemput lewat Pengiriman & pembayaran, lalu memilih Aktifkan Pasar Food. Nama restoran mengikuti nama toko. Gunakan Tambah menu untuk menerbitkan foto, harga, jenis, jumlah porsi, waktu persiapan dan deskripsi. Tutup sementara menghentikan pesanan Food baru tanpa membatalkan pesanan aktif.
+2. Pembeli membuka Pasar Food, memilih restoran dan menambahkan menu. Keranjang Food terpisah dari keranjang biasa dan memuat satu restoran per transaksi. Saat checkout isi catatan dapur bila perlu, atur tujuan, periksa ongkir dan pilih metode bayar. QRIS dan transfer memakai verifikasi manual seperti belanja biasa.
+3. Penjual membuka Pesanan toko, memeriksa pembayaran non-COD, menentukan waktu masak dan menekan Terima & mulai masak. Pilih Makanan siap · Cari kurir ketika makanan siap diambil.
+4. Kurir membuka Pesanan dan mengambil tugas bertanda Pasar Food. Ikuti tahapan pengiriman biasa sampai pembeli mengonfirmasi dan memberi ulasan. Data uji npm test berada di SQLite dalam memori dan tidak dikirim ke Cloudflare.

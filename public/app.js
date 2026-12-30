@@ -160,7 +160,7 @@ async function api(action, data = {}, dest, k) {
   if (["verify", "resend"].includes(action))
     data.challenge = activation?.challenge;
   orderRevision++;
-  if (action === "quote") data.cart = JSON.stringify(u.cart);
+  if (action === "quote") data.cart = JSON.stringify(data.basket==="food"?(u.foodCart||{}):u.cart);
   try {
     let r = await fetch("/api", {
         method: "POST",
@@ -249,8 +249,9 @@ function note(s) {
   timer = setTimeout(() => el("toast", ""), 2700);
 }
 function render() {
+  el("foodPortal",foodHome());
   el("community", id!==null && network ? navSocial() : go(I("users")+" Ruang Pasar","feed","link"));
-  let count = Object.values(u.cart).reduce((a, b) => a + b, 0);
+  let count = Object.values(u.cart).reduce((a, b) => a + b, foodCount());
   el(
     "head",
     `<div class=bar><button id=logo data-view="home"><img alt="" width=36 style="border-radius:10px" src="PasarKita-512.png">PasarKita</button>
@@ -265,7 +266,7 @@ ${id === null ? go("Masuk", "login", "primary") : go("<b>" + esc(u.name.slice(0,
       : go("Buka toko", "seller", "primary")) + '</div>');
   let list = products.filter(
     (p) =>
-      (cat === -2 ? p.off : cat < 0 || p.cat === cat) &&
+      !p.food && (cat === -2 ? p.off : cat < 0 || p.cat === cat) &&
       [p.name, p.shop, cats[p.cat]]
         .join(" ")
         .toLowerCase()
@@ -283,7 +284,7 @@ ${id === null ? go("Masuk", "login", "primary") : go("<b>" + esc(u.name.slice(0,
           esc(
             filter ||
               cats[cat] ||
-              (cat === -2 ? "Promo Spesial" : "Semua Produk"),
+              !p.food && (cat === -2 ? "Promo Spesial" : "Semua Produk"),
           ) +
           '</h2><select class=push><option value="">Urutkan</option><option value=low>Termurah</option><option value=new>Terbaru</option></select>' +
           go("Reset", "home", "link"),
@@ -330,6 +331,7 @@ async function shrink(file, max) {
 async function submitForm(e, a, d, k) {
   e.preventDefault();
   let data = Object.fromEntries(new FormData(e.target));
+  if(a==="step"){data.n=Number(data.n);data.prep=Number(data.prep)}
   if(a==="social"){
     for(const n of ["parent","peer","stars"])if(n in data)data[n]=Number(data[n]);
     if(data.media){
@@ -375,7 +377,7 @@ const empty = "<p>Belum ada data.</p>",
 function show(v, k) {
   if (
     id === null &&
-    !["detail", "post", "cats", "home", "login", "register", "verify"].includes(v)
+    !["food", "detail", "post", "cats", "home", "login", "register", "verify"].includes(v)
   )
     v = "login";
   view = v;
@@ -384,8 +386,10 @@ function show(v, k) {
     s = "",
     p = products[k],
     o = orders.find((x) => x.id === k&&!x.offer),
-    cart = Object.keys(u.cart).map((x) => products[x]),
-    total = cart.reduce((n, p) => n + p.price * u.cart[p.id], 0);
+    isFood = v==="foodCart"||v==="foodCheckout",
+    basket = isFood?(u.foodCart||{}):u.cart,
+    cart = Object.keys(basket).map((x) => products[x]),
+    total = cart.reduce((n, p) => n + p.price * basket[p.id], 0);
   switch (v) {
     case "home":
       $("panel").close();
@@ -418,10 +422,15 @@ function show(v, k) {
       if(!network){t="Ruang Pasar";s="Jalankan ulang server versi 1.2.0.";break;}
       [t,s]=socialScreen(v,k);
       break;
+    case "food":
+      t="Pasar Food";s=foodScreen(k);break;
+    case "newDish":
+      if(!u.foodOpen)return show("seller");
+      t="Tambah menu";s=menuEditor();break;
     case "detail":
-      t = "Detail Produk";
+      t = p.food?"Detail menu":"Detail Produk";
       s =
-        `<img class=detail src="${p.img}"><h3>${esc(p.name)}</h3><div class=price>${rp(p.price)}</div><p>${esc(p.shop)} · ${cats[p.cat]} · Stok ${p.stock}</p><p>${esc(p.desc || "")}</p>` +
+        `<img class=detail src="${p.img}"><h3>${esc(p.name)}</h3><div class=price>${rp(p.price)}</div><p>${esc(p.shop)} · ${p.food?esc(p.food)+" · "+p.prep+" menit":cats[p.cat]} · Stok ${p.stock}</p><p>${esc(p.desc || "")}</p>` +
         B(
           I("heart") +
             (u.fav.includes(k) ? "Hapus dari favorit" : "Simpan favorit"),
@@ -429,37 +438,43 @@ function show(v, k) {
         ) +
         (p.owner === id
           ? go("Kelola produk", "seller", "primary")
-          : p.stock
+          : p.food&&!p.open?" Restoran tutup sementara":p.stock
             ? B(
                 "Tambah ke Keranjang",
-                () => api("cart", { id: k, delta: 1 }, "cart"),
+                () => api("cart", { id: k, delta: 1 }, p.food?"foodCart":"cart"),
                 "primary",
               )
             : " Stok habis");
+      if(p.food)s+=B("Lihat menu restoran",()=>show("food",p.owner),"link")+(foodCount()?go("Keranjang Food","foodCart","link"):"");
       if(network)s+='<div class="personRow">Penjual '+person(p.owner)+connect(p.owner)+'</div>'+conversation("product",k);
       break;
+    case "foodCart":
     case "cart":
-      t = "Keranjang";
+      t = isFood?"Keranjang Food":"Keranjang";
       s = cart.length
         ? cart
             .map((p) =>
               item(
                 p,
-                B("−", () => api("cart", { id: p.id, delta: -1 }, "cart")) +
-                  u.cart[p.id] +
-                  B("+", () => api("cart", { id: p.id, delta: 1 }, "cart")),
+                B("−", () => api("cart", { id: p.id, delta: -1 }, v)) +
+                  basket[p.id] +
+                  B("+", () => api("cart", { id: p.id, delta: 1 }, v)),
               ),
             )
             .join("") +
-          go("Checkout · " + rp(total), "checkout", "primary") +
-          B("Lanjut belanja", () => $("panel").close())
+          go("Checkout · " + rp(total), isFood?"foodCheckout":"checkout", "primary") +
+          (isFood?B("Tambah menu lain",()=>show("food",cart[0].owner)):B("Lanjut belanja", () => $("panel").close()))
         : "Keranjang masih kosong";
+      if(!isFood&&foodCount())s=go("Keranjang Food · "+foodCount()+" porsi","foodCart","primary")+s;
+      if(isFood)s+=go("Semua restoran","food","link");
       break;
+    case "foodCheckout":
     case "checkout":
-      t="Checkout";
-      s=cart.map(p=>item(p,"× "+u.cart[p.id])).join("")+
+      if(checkoutDraft && (checkoutDraft.basket==="food")!==isFood) checkoutDraft=null;
+      t=isFood?"Checkout Food":"Checkout";
+      s=cart.map(p=>item(p,"× "+basket[p.id])).join("")+
         '<div class="box">Subtotal '+rp(total)+'<br>Ongkir Rp2.000 per 2 km per toko, dibulatkan ke atas. Minimum Rp2.000.</div>'+
-        form("quote",field("address","Nama penerima & alamat","text",checkoutDraft?.address||u.address)+
+        form("quote",(isFood?'<input type="hidden" name="basket" value="food"><label>Catatan untuk dapur (opsional)<textarea maxlength="240" name="kitchenNote">'+esc(checkoutDraft?.kitchenNote||"")+'</textarea></label>':"")+field("address","Nama penerima & alamat","text",checkoutDraft?.address||u.address)+
           positionField("destination","Koordinat tujuan",checkoutDraft?.destination)+
           '<label>Pembayaran<select name="method"><option>COD</option><option>QRIS</option><option>Transfer</option></select></label>'+
           '<small>Alamat dan koordinat dibagikan kepada toko dan kurir yang mengambil tugas.</small>',"Hitung ongkir","confirmOrder");
@@ -607,13 +622,14 @@ function show(v, k) {
           <div class="invSales"><div>Penjualan selesai<strong>${rp(sales)}</strong></div>
           ${go("Pesanan toko · "+orders.filter(x=>x.owner===id&&!x.cancel&&x.times.length<6).length, "orders")}</div>
           ${go(u.pickup?"Pengiriman & pembayaran":"Atur titik jemput agar produk bisa dipesan","dispatch","stockBtn")}
+          ${kitchenTools()}
           ${go("+ Tambah Produk", "add", "primary")}
           <h3>Produk dan stok <small>${mine.length}</small></h3>
           ${mine.map(x => `<article class="invCard">
             <div class="invDetails">
               <img src="${x.img}" alt="">
               <div><b>${esc(x.name)}</b><strong>${rp(x.price)}</strong>
-              <small>${cats[x.cat]} · Stok ${x.stock}</small></div>
+              <small>${x.food?"Pasar Food · "+esc(x.food):cats[x.cat]} · Stok ${x.stock}</small></div>
             </div>
             ${network ? B("Diskusi produk · "+(network.threads["product:"+x.id]?.comments.length||0),()=>show("detail",x.id),"link") : ""}
             <div class="invActions">
@@ -677,7 +693,7 @@ function show(v, k) {
           .map(
             (time, i) =>
               "<p>● " +
-              statusList[i] +
+              (o.food&&i===1?"Sedang dimasak":statusList[i]) +
               " · <small>" +
               new Date(time).toLocaleString("id-ID") +
               "</small></p>",
@@ -690,11 +706,13 @@ function show(v, k) {
         (o.method==="COD"||o.payment==="paid") &&
         (n <= 2 ? id === o.owner : n <= 4 ? id === o.courier : id === o.buyer)
       )
-        s += B(
+        s += o.food&&n===1
+          ? form("step",'<input type="hidden" name="n" value="1"><label>Waktu memasak (menit)<input type="number" name="prep" min="1" max="180" required value="'+o.prep+'"></label>', "Terima & mulai masak","track",k)
+          : B(
           [
             "",
             "Kemas pesanan",
-            "Cari kurir",
+            o.food?"Makanan siap · Cari kurir":"Cari kurir",
             "Konfirmasi diambil",
             "Mulai antar",
             o.method==="COD"?"Sudah bayar & terima":"Konfirmasi diterima",
@@ -745,7 +763,7 @@ function show(v, k) {
   );
   icons();
   $("panel").showModal();
-  if(v==="checkout"&&checkoutDraft)$("panel").querySelector("select").value=checkoutDraft.method;
+  if((v==="checkout"||v==="foodCheckout")&&checkoutDraft)$("panel").querySelector("select").value=checkoutDraft.method;
   updateCountdown();
   const target = $("googleButton");
   if (target) {

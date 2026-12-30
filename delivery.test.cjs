@@ -76,4 +76,32 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
     await call(method==="COD"?0:2,{action:"settle",id});
   }
   assert.equal((await call(0)).products[0].stock,47);
+  // SQLite in memory only. Ordinary products must not become food listings.
+  assert.equal((await call(1)).products.filter(p=>p.food).length,0);
+  await call(1,{action:"kitchen",open:true},400);
+  await call(0,{action:"kitchen",open:true});
+  await call(0,{action:"product",food:"Camilan",cat:"2",prep:"10",name:"Uji",desc:"Uji",price:"10000",stock:"4",img});
+  await call(1,{action:"cart",id:0,delta:1});
+  await call(1,{action:"cart",id:1,delta:1});
+  const food={basket:"food",cart:'{"1":1}',destination:"-6.02,106",address:"Uji",method:"COD",kitchenNote:"Tanpa saus"};
+  await call(0,{action:"kitchen",open:false});
+  await call(1,{...food,action:"quote"},400);
+  await call(0,{action:"kitchen",open:true});
+  const {signature}=await call(1,{...food,action:"quote"});
+  const receipt=await call(1,{...food,action:"checkout",signature});
+  const id=receipt.orders[0].id;
+  assert.deepEqual(receipt.u.foodCart,{});
+  assert.deepEqual(receipt.u.cart,{"0":1});
+  assert.equal((await call(0)).orders[0].kitchenNote,food.kitchenNote);
+  await call(0,{action:"step",id,n:1,prep:0},400);
+  await call(0,{action:"step",id,n:1,prep:12});
+  assert.equal((await call(1)).orders[0].prep,12);
+  await call(0,{action:"step",id,n:2});
+  assert.equal((await call(2)).orders[0].food,true);
+  const claimed=await call(2,{action:"claim",id});
+  assert.equal(claimed.orders[0].kitchenNote,undefined);
+  await call(2,{action:"step",id,n:3});
+  await call(2,{action:"step",id,n:4});
+  await call(1,{action:"step",id,n:5});
+  assert.equal((await call(0)).orders[0].times.length,6);
 });
