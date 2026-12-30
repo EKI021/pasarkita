@@ -252,6 +252,7 @@ function note(s) {
   timer = setTimeout(() => el("toast", ""), 2700);
 }
 function render() {
+  const inboxButton=id==null?"":'<button aria-label="Pesan" title="Pesan" data-view="inbox">'+I("message-circle")+'</button>';
   const seller=u.category==="seller";
   navigation(seller);
   document.body.classList.toggle("sellerMode",seller);
@@ -262,7 +263,7 @@ function render() {
     const mine=products.filter(p=>p.owner===id);
     el("head",'<div class="bar"><button id="logo" data-view="home"><img alt="" width="36" src="PasarKita-512.png">PasarKita</button>'+
       go(I("bell")+(active.length?'<span class="badge">'+active.length+'</span>':""),"alerts","push")+
-      go(I("user")+" Akun","account","avatar")+'</div>');
+      inboxButton+go(I("user")+" Akun","account","avatar")+'</div>');
     el("sellerTools",'<section class="shopDesk"><small>PUSAT PENJUAL</small><h2>'+esc(u.shop||"Mulai berjualan")+'</h2>'+
       (u.shop?'<div class="deskActions">'+go(I("package")+" Pesanan toko · "+active.length,"orders","primary")+
       go(I("plus")+" Tambah produk","add","stockBtn")+go(I("store")+" Kelola toko & stok · "+mine.length,"seller","stockBtn")+
@@ -278,7 +279,7 @@ function render() {
     "head",
     `<div class=bar><button id=logo data-view="home"><img alt="" width=36 style="border-radius:10px" src="PasarKita-512.png">PasarKita</button>
 <form class=search><input name=q type=search placeholder="Cari produk, kategori, atau toko..." value="${esc(filter)}"><button aria-label=Cari>${I("search")}</button></form>
-<button aria-label=Favorit data-view="fav">${I("heart")}</button><button aria-label=Notifikasi data-view="alerts">${I("bell")}${orders.some((o) => o.offer || (!o.cancel && o.times.length < 6)) ? "<span class=badge>!</span>" : ""}</button><button aria-label=Keranjang data-view="cart">${I("shopping-cart")}${count ? "<span class=badge>" + count + "</span>" : ""}</button>
+${inboxButton}<button aria-label=Favorit data-view="fav">${I("heart")}</button><button aria-label=Notifikasi data-view="alerts">${I("bell")}${orders.some((o) => o.offer || (!o.cancel && o.times.length < 6)) ? "<span class=badge>!</span>" : ""}</button><button aria-label=Keranjang data-view="cart">${I("shopping-cart")}${count ? "<span class=badge>" + count + "</span>" : ""}</button>
 ${id === null ? go("Masuk", "login", "primary") : go("<b>" + esc(u.name.slice(0, 1).toUpperCase()) + "</b><span>" + esc(u.name.split(" ")[0].slice(0, 12)) + "</span>" + I("chevron-down"), "account", "avatar")}</div>
 <div class="flex sub">${go(I("map-pin") + "Kirim ke <b>" + esc(u.address.slice(0, 22) || "Pilih alamat") + "</b>" + I("chevron-down"), "address")}${go(I("package") + "Pesanan Saya", "orders", "push")}${go(I("store") + (u.shop ? "Toko Saya" : "Mulai Berjualan"), "seller")}</div>`,
   );
@@ -365,7 +366,8 @@ async function submitForm(e, a, d, k) {
       data.media=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>resolve("");reader.readAsDataURL(file)});
     }
   }
-  if(a==="dispatch"&&!data.img?.size)delete data.img;
+  if(a==="review")data.stars=Number(data.stars);
+  if((a==="dispatch"||a==="delivered")&&!data.img?.size)delete data.img;
   if(a==="dispatch"&&data.img&&data.removeQR)return el("error","Batalkan pilihan Hapus QRIS untuk mengganti gambar.");
   if (data.img) {
     if (data.img.size > 2000000) return el("error", "Maksimal 2 MB");
@@ -720,11 +722,16 @@ function show(v, k) {
         (v==="alerts"?[...new Set(network.messages.filter(m=>m.to===id).reverse().map(m=>m.from))].map(i=>B("Pesan dari "+nick(i),()=>show("dm",i),"link")).join(""):"")+
         orderList();
       break;
+    case "inbox":
+      t="Pesan";s=inbox();break;
+    case "orderChat":
+      if(!o)return show("inbox");
+      t="Chat #PK"+o.id;s=orderChat(o);break;
     case "track":
       if (!o) return show("orders");
       t = "Pesanan #PK" + k;
       let n = o.times.length;
-      s = trackInfo(o) +
+      s = B(I("message-circle")+" Chat pesanan",()=>show("orderChat",k),"stockBtn")+trackInfo(o)+handoffUI(o)+
         o.items.map((i) => item(products[i.id], "× " + i.qty)).join("") +
         "<h3>Riwayat pengiriman</h3>" +
         o.times
@@ -734,7 +741,8 @@ function show(v, k) {
               (o.food&&i===1?"Sedang dimasak":statusList[i]) +
               " · <small>" +
               new Date(time).toLocaleString("id-ID") +
-              "</small></p>",
+              "</small></p>" +
+              (i===5&&o.handoff?"<p>● Selesai diantar · <small>"+when(o.handoff.time)+"</small></p>":""),
           )
           .reverse()
           .join("");
@@ -742,7 +750,7 @@ function show(v, k) {
         !o.cancel &&
         n < 6 &&
         (o.method==="COD"||o.payment==="paid") &&
-        (n <= 2 ? id === o.owner : n <= 4 ? id === o.courier : id === o.buyer)
+        (n <= 2 ? id === o.owner : n <= 4 ? id === o.courier : id === o.buyer && o.handoff)
       )
         s += o.food&&n===1
           ? form("step",'<input type="hidden" name="n" value="1"><label>Waktu memasak (menit)<input type="number" name="prep" min="1" max="180" required value="'+o.prep+'"></label>', "Terima & mulai masak","track",k)
@@ -753,34 +761,14 @@ function show(v, k) {
             o.food?"Makanan siap · Cari kurir":"Cari kurir",
             "Konfirmasi diambil",
             "Mulai antar",
-            o.method==="COD"?"Sudah bayar & terima":"Konfirmasi diterima",
+            o.method==="COD"?"Pesanan diterima & sudah dibayar":"Pesanan diterima",
           ][n],
           () => api("step", { id: k, n }, "track", k),
           "primary",
         );
       if (!o.cancel && n === 1 && id === o.buyer && (!o.payment||["waiting","cod"].includes(o.payment)))
         s += B("Batalkan pesanan", () => api("cancel", { id: k }, "track", k));
-      if(n===6 && !o.cancel && o.buyer===id && network)
-        s+=o.items.map(x=>B("★ Nilai produk · "+esc(x.name),()=>show("detail",x.id),"link")).join("<br>");
-      if (n === 6)
-        s += o.review
-          ? "<p>Ulasan · " + esc(o.review) + "</p>"
-          : id === o.buyer
-            ? form(
-                "review",
-                field("review", "Ulasan pesanan untuk toko"),
-                "Kirim ulasan",
-                "track",
-                k,
-              )
-            : "";
-      s +=
-        "<h3>Chat pesanan</h3>" +
-        o.messages
-          .map((m) => "<p>" + esc(m.name) + " · " + messageBody(m.text) + "</p>")
-          .join("") +
-        (o.cancel?"":shareTools(false,k)+form("chat", field("text", "Pesan"), "Kirim", "track", k)) +
-        go("Semua pesanan", "orders");
+      s += orderReviews(o)+go("Semua pesanan", "orders");
       break;
   }
   if (v === "login" && activation?.challenge)
@@ -801,6 +789,7 @@ function show(v, k) {
   );
   icons();
   $("panel").showModal();
+  if($("messages"))$("messages").scrollTop=$("messages").scrollHeight;
   if($("pinStatus"))bindRecipient();
   if(v==="pickup"||v==="dispatch"){
     bindShopAddress();
@@ -965,7 +954,7 @@ function socialScreen(v,k){
       group("Kenalan baru",ids.filter(i=>!relation(i)))+(ids.length?"":"<p>Belum ada pengguna lain.</p>")];
   }
   if(v==="dm"){
-    return ["Pesan · "+nick(k),html+B("Muat pesan baru",()=>api(undefined,{},"dm",k),"link")+
+    return ["Pesan · "+nick(k),go("Kotak pesan","inbox","link")+B("Muat pesan baru",()=>api(undefined,{},"dm",k),"link")+
       '<div id="messages">'+network.messages.filter(m=>m.from===k||m.to===k).map(m=>'<div class="bubble '+(m.from===id?"mine":"")+'">'+messageBody(m.text)+'<br><small>'+when(m.time)+'</small></div>').join("")+"</div>"+
       shareTools(true,k)+form("social",'<input type="hidden" name="op" value="message"><input type="hidden" name="peer" value="'+k+'"><input required name="text" maxlength="500" placeholder="Pesan pribadi…">',"Kirim pesan","dm",k)];
   }

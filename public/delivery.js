@@ -126,6 +126,7 @@ function checkoutDetails(){
 function orderStatus(o){
   if(o.offer)return "Tersedia untuk dijemput";
   if(o.cancel)return "Dibatalkan";
+  if(o.handoff&&o.times.length===5)return "Selesai diantar · Menunggu konfirmasi pembeli";
   if(o.payment==="waiting")return "Menunggu pembayaran";
   if(o.payment==="checking")return "Periksa pembayaran";
   if(o.food&&o.times.length===2)return "Sedang dimasak";
@@ -152,7 +153,7 @@ function orderList(){
        B("Ambil tugas",()=>api("claim",{id:o.id},"track",o.id),"primary"):
        '<span>'+esc(o.items[0].name)+' · '+rp(o.total)+'</span>'+
        (o.messages.length?'<small>Pesan terakhir dari '+esc(o.messages.at(-1).name)+'</small>':"")+
-       B("Lihat pesanan →",()=>show("track",o.id),"link"))+'</section>').join("")||
+       B("Lihat pesanan →",()=>show("track",o.id),"link")+B(I("message-circle")+" Chat pesanan",()=>show("orderChat",o.id),"stockBtn"))+'</section>').join("")||
        '<div class="box">'+(u.category==="courier"?"Belum ada permintaan jemput.":"Belum ada pesanan.")+'</div>';
 }
 function paymentUI(o){
@@ -176,7 +177,7 @@ function messageBody(value){
   return tel?'<a class="mapLink" href="tel:'+tel[1]+'">'+I("phone")+" Telepon "+tel[1]+"</a>":esc(value);
 }
 function shareTools(dm,k){
-  const send=text=>dm?api("social",{op:"message",peer:k,text},"dm",k):api("chat",{id:k,text},"track",k);
+  const send=text=>dm?api("social",{op:"message",peer:k,text},"dm",k):api("chat",{id:k,text},"orderChat",k);
   return '<div class="socialRow">'+B(I("map-pin")+" Bagikan GPS",()=>{
     if(confirm("Bagikan lokasi saat ini kepada peserta chat ini?"))gps(p=>send("Lokasi GPS: "+p));
   })+B(I("phone")+" Bagikan nomor",()=>{
@@ -214,7 +215,7 @@ async function refreshOrders(){
     const text=updated?"#PK"+updated.id+" · "+(chat?"Pesan baru":orderStatus(updated)):dmChanged?"Pesan pribadi baru":"Daftar pesanan diperbarui";
     const panel=$("panel");
     if(!panel.open){note(text);return}
-    if(["orders","track","alerts","dm","seller"].includes(view)&&!panel.querySelector("input:focus,textarea:focus")&&
+    if(["orders","track","alerts","dm","seller","orderChat","inbox"].includes(view)&&!panel.querySelector("input:focus,textarea:focus,details.reviews[open],#proofBox img")&&
        ![...panel.querySelectorAll("input,textarea")].some(x=>x.type!=="hidden"&&x.value)){
       const scroll=panel.scrollTop;
       show(view,key);
@@ -235,3 +236,65 @@ document.addEventListener("toggle",event=>{
   const frame=box.querySelector("iframe[data-src]");
   if(frame){frame.src=frame.dataset.src;frame.removeAttribute("data-src")}
 },true);
+
+function inbox(){
+  const peers=new Map();
+  for(const m of network.messages)peers.set(m.from===id?m.to:m.from,m);
+  const rows=[...peers].map(([peer,m])=>({title:nick(peer),m,open:()=>show("dm",peer)}));
+  for(const order of orders.filter(o=>!o.offer&&(!o.cancel||o.messages.length))){
+    rows.push({title:"#PK"+order.id+" · "+esc(order.shop||"Pesanan"),m:order.messages.at(-1),
+      open:()=>show("orderChat",order.id)});
+  }
+  return go(I("users")+" Mulai pesan pribadi","friends","link")+
+    (rows.sort((a,b)=>(b.m?.time||0)-(a.m?.time||0)).map(({title,m,open})=>
+      B(I("message-circle")+'<span><b>'+title+'</b><small>'+esc(m?.text||"Buka chat pesanan")+'</small></span>',open,"inboxRow")).join("")||"<p>Belum ada percakapan.</p>");
+}
+function orderChat(o){
+  return go("Kotak pesan","inbox","link")+B("Lihat pesanan",()=>show("track",o.id),"link")+
+    '<p>Pesan dapat dilihat pembeli, toko, dan kurir yang ditugaskan.</p><div id="messages">'+
+    o.messages.map(m=>'<div class="bubble '+(m.from===id?"mine":"")+'"><b>'+esc(m.name)+'</b><br>'+messageBody(m.text)+'<br><small>'+when(m.time)+'</small></div>').join("")+
+    '</div>'+(o.cancel?"":shareTools(false,o.id)+form("chat",'<input required name="text" maxlength="500" aria-label="Pesan" placeholder="Tulis pesan…">',"Kirim","orderChat",o.id));
+}
+async function showProof(orderId){
+  const box=$("proofBox");
+  box.textContent="Memuat foto…";
+  try{
+    const response=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json","X-Pasar":"1"},body:JSON.stringify({action:"proof",id:orderId})});
+    const data=await response.json();
+    if(!response.ok)throw Error();
+    const image=new Image();
+    image.alt="Bukti pengantaran";
+    image.src=data.img;
+    box.replaceChildren(image);
+  }catch{box.textContent="Foto tidak dapat dibuka. Coba lagi."}
+}
+function handoffUI(o){
+  if(o.cancel)return "";
+  if(o.handoff)return '<section class="deliveryCard"><strong>Selesai diantar</strong><span>Diterima oleh '+esc(o.handoff.recipient)+'</span><small>'+when(o.handoff.time)+'</small>'+
+    (o.handoff.photo?B(I("image")+" Lihat bukti antar",()=>showProof(o.id),"link")+'<div id="proofBox"></div>':"")+'</section>';
+  if(o.times.length!==5||o.courier!==id)return "";
+  return form("delivered",'<label>Nama penerima sebenarnya<input name="receivedBy" maxlength="80" required></label>'+
+    '<label>Foto bukti antar (opsional)<input type="file" name="img" accept="image/jpeg,image/png,image/webp"></label>'+
+    '<small>Foto paket tanpa wajah atau dokumen pribadi. Hanya peserta pesanan yang dapat membukanya.</small>'+
+    (o.method==="COD"?'<p>Pastikan pembayaran '+rp(o.total)+' sudah diterima.</p>':""),"Selesai diantar","track",o.id);
+}
+function orderReviews(o){
+  if(o.cancel||o.times.length!==6)return "";
+  const buyer=o.buyer===id;
+  function rating(title,target,product){
+    const productKey="product:"+product;
+    const value=product!=null?network.threads[productKey]?.ratings.find(r=>r.author===id):o.feedback?.[target];
+    if(!buyer&&!value)return "";
+    const stars='<label>Nilai<select required name="stars"><option value="">Pilih bintang</option>'+
+      [5,4,3,2,1].map(n=>'<option value="'+n+'">'+ "★".repeat(n)+' · '+n+'</option>').join("")+'</select></label>';
+    const isItem=product!=null;
+    const fields=isItem?'<input type="hidden" name="op" value="rate"><input type="hidden" name="target" value="'+productKey+'">':
+      '<input type="hidden" name="target" value="'+target+'">';
+    return '<details class="reviews"><summary>'+title+(value?' · ★ '+value.stars:"")+'</summary>'+
+      (value?'<p>'+esc(value.text)+'</p>':form(isItem?"social":"review",fields+stars+
+      '<label>Ulasan'+(isItem?" publik":" untuk peserta pesanan")+'<textarea required maxlength="300" name="'+(isItem?"text":"review")+'"></textarea></label>',"Kirim ulasan","track",o.id))+'</details>';
+  }
+  return (buyer?"<h3>Beri ulasan</h3>"+o.items.map(p=>rating("Produk · "+esc(p.name),"",p.id)).join(""):"")+
+    rating("Toko · "+esc(o.shop||"Penjual"),"store")+(o.courier!=null?rating("Kurir · "+nick(o.courier),"courier"):"")+
+    (o.review?"<p>Ulasan · "+esc(o.review)+"</p>":"");
+}

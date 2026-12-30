@@ -43,6 +43,7 @@ export class Market extends DurableObject {
     db.prepare("insert or ignore into market values(1,?)").run(
       JSON.stringify({ version: 2, users: [], products: [], orders: [] }),
     );
+    db.exec("CREATE TABLE IF NOT EXISTS delivery_photos(order_id INTEGER PRIMARY KEY, photo BLOB NOT NULL)");
     this.mail = config(env);
     this.placesKey=env.GOOGLE_PLACES_API_KEY;
     this.otp = otpFactory(db, this.mail, sendGmail.bind(null, connect));
@@ -188,7 +189,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject claim settle checkout chat cancel step review social"
+            "google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject claim delivered proof settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -210,6 +211,12 @@ async function beginActivation(profile, res) {
         return res.status(401).json({ error: "Silakan masuk kembali" });
       if(["cart","fav","address","quote","checkout"].includes(a)&&read().users[id]?.category==="seller")
         return res.status(403).json({error:"Gunakan akun pembeli untuk berbelanja."});
+      if(a==="proof"){
+        const order=read().orders.find(o=>o.id===b.id);
+        check(order?.handoff?.photo && [order.owner,order.buyer,order.courier].includes(id),"Bukti tidak tersedia.");
+        const data=Buffer.from(db.prepare("SELECT photo FROM delivery_photos WHERE order_id=?").get(b.id).photo);
+        return res.json({img:"data:"+imageType(data)+";base64,"+data.toString("base64")});
+      }
       if(a==="places"){
         const user=read().users[id];
         if(user?.category!=="seller"||!user.shop)return res.status(403).json({error:"Khusus pemilik toko."});

@@ -88,7 +88,7 @@ export function delivery({s,id,b,db,check,str,now}){
     if(food)u.foodCart={};
     else u.cart={};
   }
-  if(!["settle","pay","approve","reject","claim","step","chat","cancel","review"].includes(a))return;
+  if(!["delivered","settle","pay","approve","reject","claim","step","chat","cancel","review"].includes(a))return;
   const o=orders.find(v=>v.id===b.id);
   check(o&&!o.cancel,"Pesanan tidak tersedia.");
   const n=o.times.length,buyer=id===o.buyer,seller=id===o.owner,courier=id===o.courier;
@@ -118,7 +118,19 @@ export function delivery({s,id,b,db,check,str,now}){
     o.cancel=true;
     o.items.forEach(i=>products[i.id].stock+=i.qty);
   }
+  if(a==="delivered"){
+    check(courier&&n===5&&!o.handoff,"Hanya kurir yang sedang mengantar dapat menyelesaikan pengiriman.");
+    const recipient=str(b.receivedBy,80);
+    if(b.img!==undefined){
+      check(typeof b.img==="string"&&b.img.length<=2500000&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(b.img),"Pilih foto JPG, PNG atau WebP.");
+      const raw=Buffer.from(b.img.split(",")[1],"base64");
+      check(raw.length<=1800000&&imageType(raw),"Foto tidak valid atau melebihi 1,8 MB.");
+      db.prepare("INSERT INTO delivery_photos VALUES(?,?)").run(o.id,raw);
+    }
+    o.handoff={recipient,time:now(),photo:!!b.img};
+  }
   if(a==="step"){
+    if(n===5)check(o.handoff,"Tunggu kurir menyelesaikan pengantaran.");
     check(n===b.n&&(n<=2?seller:n<=4?courier:n===5&&buyer),"Tahap pesanan berubah atau akses ditolak.");
     check(o.method==="COD"||o.payment==="paid","Verifikasi pembayaran dahulu.");
     if(n===1&&o.food){
@@ -130,8 +142,13 @@ export function delivery({s,id,b,db,check,str,now}){
   }
   if(a==="chat")o.messages.push({name:u.name,from:id,text:str(b.text,500),time:now()});
   if(a==="review"){
-    check(n===6&&buyer&&!o.review,"Ulasan belum tersedia.");
-    o.review=str(b.review,300);
+    check(n===6&&buyer,"Ulasan tersedia setelah pesanan diterima.");
+    const target=b.target;
+    check(target==="store"||(target==="courier"&&o.courier!=null),"Pilih toko atau kurir.");
+    check(Number.isInteger(b.stars)&&b.stars>=1&&b.stars<=5,"Pilih 1–5 bintang.");
+    o.feedback??={};
+    check(!o.feedback[target],"Ulasan sudah dikirim.");
+    o.feedback[target]={stars:b.stars,text:str(b.review,300),time:now()};
   }
 }
 export function visibleOrders(orders,id,users){

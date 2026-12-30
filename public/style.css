@@ -908,3 +908,10 @@ dialog .primary:disabled {
 .regionOptions{margin:-8px 0 12px;padding:12px 14px;border:1px solid #cee5d9;border-radius:14px;box-shadow:0 6px 18px #1649320d;font-size:13px;color:#527064;max-height: min(36vh,300px);overflow:auto}
 .regionOptions button{display:block;width:100%;text-align:left;padding:12px 4px;border-bottom:1px solid #e4eee9;font-size:15px;line-height:1.45;color:#143c2b;white-space:normal}
 .regionOptions button:is(:hover,:focus){background:#e6f7ed;color:#006840}
+.inboxRow{display:flex;width:100%;padding:15px 4px;gap:14px;text-align:left;border-bottom:1px solid #deebe4;color:#15382a}
+.inboxRow svg{color:#008457;flex-shrink:0}
+.inboxRow span{min-width:0;overflow-wrap:anywhere}
+.inboxRow small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px}
+#messages{max-height:40vh;overflow:auto}
+#proofBox img{width:100%;max-height:50vh;object-fit:contain;border-radius:12px}
+@media(max-width:450px){.bar{gap:6px}.bar #logo{font-size:19px}.bar button[aria-label]{padding:5px}}
