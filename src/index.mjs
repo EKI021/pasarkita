@@ -419,7 +419,7 @@ async function beginActivation(profile, res) {
           /^\d{1,3}$/.test(b.stock) && +b.stock >= min,
           "Stok harus berupa bilangan bulat " + min + "–999 unit.");
       }
-      if (a === "address") Object.assign(u,receiver(b,check,str,false));
+      if (a === "address") Object.assign(u,receiver({...b,recipient:b.recipient===undefined?(u.recipient||u.name):b.recipient},check,str,false));
       if (a === "shop" && !u.shop) u.shop = str(b.shop, 45);
       if (a === "kitchen") {
         check(u.category==="seller" && u.shop && u.pickup, "Atur titik jemput toko terlebih dahulu.");

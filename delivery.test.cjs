@@ -63,6 +63,8 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
   assert.equal(refreshed.products[0].pickup,undefined);
   await call(1,{...quote,recipient:" "},400);
   await call(1,{...quote,destination:""},400);
+  const legacy=await call(1,{action:"address",address:"Alamat lama"});
+  assert.equal(legacy.u.recipient,legacy.u.name);
   const saved=await call(1,{action:"address",recipient:"Nama lain",address:"Alamat manual"});
   assert.equal(saved.u.recipient,"Nama lain");
   assert.equal(saved.u.destination,"");
@@ -156,4 +158,13 @@ test("Saran Google Maps dan pin memakai satu sesi dan kunci server",async t=>{
   assert.equal(JSON.parse(calls[0].options.body).sessionToken,sessionToken);
   assert.equal(new URL(calls[1].url).searchParams.get("sessionToken"),sessionToken);
   assert.ok(calls.every(c=>c.options.headers["X-Goog-Api-Key"]==="private"&&!c.url.includes("private")));
+});
+
+test("Cari kecamatan dan desa dengan variasi ejaan",()=>{
+  const vm=require("node:vm");
+  const context=vm.createContext({});
+  vm.runInContext(require("node:fs").readFileSync("public/wilayah.js","utf8"),context);
+  const index=context.regionIndex(require("./public/wilayah-2025.json"));
+  assert.match(context.findRegions(index,"ipuh")[0],/^Kec. Ipuh, Kabupaten Mukomuko/);
+  assert.match(context.findRegions(index,"desa pulay payung ipuh kab mukomuko prov bengkulu")[0],/^Pulai Payung, Kec. Ipuh/);
 });

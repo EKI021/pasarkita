@@ -904,3 +904,7 @@ dialog .primary:disabled {
 .shopDesk :is(.warn,.tip){margin-top:16px}
 .shopLocations button{display:block;width:100%;text-align:left;padding:12px 4px;overflow-wrap:anywhere;border-bottom:1px solid #ddeae3;color:#075c40}
 .shopLocations small{display:block;margin-top:8px}
+.regionOptions:empty{display:none}
+.regionOptions{margin:-8px 0 12px;padding:12px 14px;border:1px solid #cee5d9;border-radius:14px;box-shadow:0 6px 18px #1649320d;font-size:13px;color:#527064;max-height: min(36vh,300px);overflow:auto}
+.regionOptions button{display:block;width:100%;text-align:left;padding:12px 4px;border-bottom:1px solid #e4eee9;font-size:15px;line-height:1.45;color:#143c2b;white-space:normal}
+.regionOptions button:is(:hover,:focus){background:#e6f7ed;color:#006840}

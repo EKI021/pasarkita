@@ -1,7 +1,7 @@
 function recipientFields(draft,checkout){
   const value=draft||u;
   return '<label>Nama penerima<input required name="recipient" autocomplete="shipping name" maxlength="80" value="'+esc(value.recipient||u.name||"")+'"></label>'+
-    '<label>Alamat lengkap penerima<textarea required name="address" rows="3" maxlength="240" autocomplete="shipping street-address" placeholder="Jalan, nomor rumah, desa, kecamatan, kota dan patokan">'+esc(value.address||"")+'</textarea></label>'+
+    '<label>Alamat lengkap penerima<textarea required name="address" rows="3" maxlength="240" autocomplete="shipping street-address" placeholder="Ketik desa atau kecamatan, lalu tambahkan jalan dan nomor rumah">'+esc(value.address||"")+'</textarea></label>'+
     '<section class="deliveryCard recipientPin"><strong>Lokasi pengantaran</strong><small>'+
     (checkout?'Titik tujuan diperlukan untuk menghitung ongkir.':'Anda bisa menyimpan alamat tanpa pin dan melengkapinya saat checkout.')+'</small>'+
     B(I("locate-fixed")+" Gunakan GPS saat ini",useRecipientGPS,"stockBtn")+
@@ -36,6 +36,7 @@ function bindRecipient(){
     find.hidden=!address.value.trim();
   }
   address.oninput=search;
+  bindRegions(address,input);
   search();
   input.oninput=()=>{
     const pin=fromMaps(input.value);

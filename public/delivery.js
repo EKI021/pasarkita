@@ -93,6 +93,7 @@ function bindShopAddress(){
     const input=address.value.trim();
     if(providers.places&&input.length>=3)timer=setTimeout(()=>lookup({input}),400);
   };
+  bindRegions(address,pin);
   pin.placeholder="Koordinat atau tautan Google Maps lengkap";
   pin.oninput=()=>{reset();checkPin()};
   reset();
