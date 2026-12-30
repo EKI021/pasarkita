@@ -12,12 +12,31 @@ function gps(done){
 function positionField(name,label,value=""){
   return '<div class="deliveryCard">'+field(name,label,"text",value)+
     B(I("locate-fixed")+" Gunakan GPS saat ini",()=>gps(pos=>{
-      document.querySelector("#panel [name="+name+"]").value=pos;
+      const input=document.querySelector("#panel [name="+name+"]");
+      if(input){input.value=pos;input.dispatchEvent(new Event("input",{bubbles:true}))}
     }),"link")+
     '<small>Atau tempel lintang, bujur dari pin Google Maps. Pastikan titik sesuai alamat.</small></div>';
 }
+function pickupFields(){
+  return '<p>Lokasi ini digunakan kurir untuk mengambil pesanan di <b>'+esc(u.shop)+'</b>. Simpan saat berada di toko atau tempel koordinat toko dari Google Maps.</p>'+
+    '<label>Alamat toko / patokan (opsional)<input name="pickupAddress" maxlength="240" value="'+esc(u.pickupAddress||"")+'"></label>'+
+    positionField("pickup","Titik jemput toko (wajib)",u.pickup)+
+    '<div id="checkPin"></div><small>Alamat dan titik jemput dibagikan kepada pembeli dan kurir yang mengambil tugas.</small>';
+}
+function checkPickup(){
+  const input=document.querySelector('#panel [name="pickup"]');
+  if(!input)return;
+  const parts=input.value.trim().split(",");
+  const valid=parts.length===2&&parts.every(v=>/^-?\d{1,3}(\.\d+)?$/.test(v.trim()))&&Math.abs(+parts[0])<=90&&Math.abs(+parts[1])<=180;
+  el("checkPin",valid?maps(parts.map(Number).join(","),"Periksa pin di Google Maps"):"");
+}
+function pickupStatus(){
+  return '<div class="'+(u.pickup?"tip":"warn")+'"><b>'+(u.pickup?"Titik jemput tersimpan":"Pembeli belum bisa checkout")+'</b><br>'+
+    (u.pickup?esc(u.pickupAddress||u.pickup):"Simpan titik GPS toko untuk menghitung ongkir.")+
+    '<br>'+go(u.pickup?"Ubah titik jemput toko":"Atur titik jemput toko","pickup","link")+'</div>';
+}
 function merchantSettings(){
-  return form("dispatch",positionField("pickup","Koordinat jemput toko",u.pickup)+
+  return form("dispatch",pickupFields()+
     '<h3>Pembayaran toko</h3><p>COD selalu tersedia. Untuk metode lain, isi data penerima dan periksa mutasi sebelum mengemas.</p>'+
     '<label>Transfer • Bank, nomor rekening, nama pemilik<input name="bank" maxlength="150" value="'+esc(u.bank||"")+'"></label>'+
     (u.qris?'<img class="qrPay" alt="QRIS toko" src="/moments/'+u.qris+'"><label>Hapus QRIS<input type="checkbox" name="removeQR"></label>':"")+
@@ -101,6 +120,7 @@ function trackInfo(o){
   const members=[[o.owner,"Toko"],[o.buyer,"Pembeli"],[o.courier,"Kurir"]].filter(([i])=>i!=null&&i!==id);
   return '<section class="deliveryCard"><strong>'+orderStatus(o)+'</strong>'+esc(o.address)+
     '<div>'+o.method+' · '+rp(o.total)+'</div><small>Termasuk ongkir '+rp(o.fee||0)+' · '+distanceLabel(o.meters)+'</small>'+
+    (o.pickupAddress?"<span>Jemput di "+esc(o.pickupAddress)+"</span>":"")+
     (o.pickup?mapPreview(o.pickup,"Titik jemput")+mapPreview(o.destination,"Tujuan")+
     '<a class="mapLink" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/dir/?api=1&origin='+encodeURIComponent(o.pickup)+'&destination='+encodeURIComponent(o.destination)+'">Lihat rute di Google Maps ↗</a>':"")+'</section>'+
     (o.food?'<div class="kitchen"><b>Pasar Food · Persiapan '+o.prep+' menit</b>'+(o.kitchenNote?'<p>Catatan dapur · '+esc(o.kitchenNote)+'</p>':'')+'</div>':'')+

@@ -212,6 +212,7 @@ async function api(action, data = {}, dest, k) {
       document.body.prepend(flag);
     }
     if (dest) show(dest, k);
+    if(action==="pickup"||action==="dispatch")$("orderNotice").textContent="Titik jemput tersimpan. Pembeli bisa menghitung ongkir.";
     if(!network && action==="social")throw Error("Jalankan server versi 1.2.0.");
 
     if (!openedLink && network) {
@@ -263,7 +264,7 @@ ${id === null ? go("Masuk", "login", "primary") : go("<b>" + esc(u.name.slice(0,
   el("sellerTools", u.category !== "seller" ? "" :
     '<div class="storeBar"><div><small>Pusat Penjual</small><br><b>' + esc(u.shop || "Buka toko untuk mulai menjual") + '</b></div>' +
     (u.shop ? go("+ Tambah Produk", "add", "primary") + go("Kelola stok", "seller", "stockBtn")
-      : go("Buka toko", "seller", "primary")) + '</div>');
+      : go("Buka toko", "seller", "primary")) + '</div>'+(u.shop&&!u.pickup?pickupStatus():""));
   let list = products.filter(
     (p) =>
       !p.food && (cat === -2 ? p.off : cat < 0 || p.cat === cat) &&
@@ -462,7 +463,7 @@ function show(v, k) {
               ),
             )
             .join("") +
-          go("Checkout · " + rp(total), isFood?"foodCheckout":"checkout", "primary") +
+          B("Checkout · " + rp(total),()=>api(undefined,{},isFood?"foodCheckout":"checkout"),"primary") +
           (isFood?B("Tambah menu lain",()=>show("food",cart[0].owner)):B("Lanjut belanja", () => $("panel").close()))
         : "Keranjang masih kosong";
       if(!isFood&&foodCount())s=go("Keranjang Food · "+foodCount()+" porsi","foodCart","primary")+s;
@@ -472,6 +473,13 @@ function show(v, k) {
     case "checkout":
       if(checkoutDraft && (checkoutDraft.basket==="food")!==isFood) checkoutDraft=null;
       t=isFood?"Checkout Food":"Checkout";
+      if(!cart.length)return show(isFood?"foodCart":"cart");
+      if(cart.some(x=>x.pickupReady===false)){
+        const names=[...new Set(cart.filter(x=>x.pickupReady===false).map(x=>esc(x.shop)))];
+        s='<div class="warn"><b>Menunggu titik jemput penjual</b><p>'+names.join(" · ")+'</p>Minta penjual menyimpan titik GPS di Toko Saya → Titik jemput toko. Keranjang Anda tetap tersimpan.</div>'+
+          B("Periksa lagi",()=>api(undefined,{},v),"primary")+go("Kembali ke keranjang",isFood?"foodCart":"cart");
+        break;
+      }
       s=cart.map(p=>item(p,"× "+basket[p.id])).join("")+
         '<div class="box">Subtotal '+rp(total)+'<br>Ongkir Rp2.000 per 2 km per toko, dibulatkan ke atas. Minimum Rp2.000.</div>'+
         form("quote",(isFood?'<input type="hidden" name="basket" value="food"><label>Catatan untuk dapur (opsional)<textarea maxlength="240" name="kitchenNote">'+esc(checkoutDraft?.kitchenNote||"")+'</textarea></label>':"")+field("address","Nama penerima & alamat","text",checkoutDraft?.address||u.address)+
@@ -481,6 +489,11 @@ function show(v, k) {
       break;
     case "confirmOrder":
       t="Periksa pesanan"; s=checkoutDetails();break;
+    case "pickup":
+      if(u.category!=="seller"||!u.shop)return show("seller");
+      t="Titik jemput toko";
+      s=form("pickup",pickupFields(),"Simpan titik jemput","seller");
+      break;
     case "dispatch":
       t="Pengiriman & pembayaran";s=merchantSettings();break;
     case "account":
@@ -499,7 +512,8 @@ function show(v, k) {
           : "") +
         (network?navSocial():"")+go(u.category==="courier"?"Cari tugas pengiriman":"Pesanan", "orders", "primary") +
         (u.category === "seller" ? go("Kelola toko", "seller") + " · " : "") +
-        go("Alamat", "address") +
+        (u.shop?go("Titik jemput toko","pickup","link"):"")+
+        go("Alamat penerima", "address") +
         "<hr>" +
         B("Keluar", () => api("logout", {}, "home"));
       break;
@@ -595,8 +609,8 @@ function show(v, k) {
       }
       break;
     case "address":
-      t = "Alamat pengiriman";
-      s = form(
+      t = "Alamat penerima";
+      s = (u.shop?pickupStatus()+"<p>Alamat di bawah digunakan saat Anda berbelanja.</p>":"")+form(
         "address",
         field("address", "Alamat", "text", u.address),
         "Simpan",
@@ -621,7 +635,8 @@ function show(v, k) {
         s = `<div class="inventory">
           <div class="invSales"><div>Penjualan selesai<strong>${rp(sales)}</strong></div>
           ${go("Pesanan toko · "+orders.filter(x=>x.owner===id&&!x.cancel&&x.times.length<6).length, "orders")}</div>
-          ${go(u.pickup?"Pengiriman & pembayaran":"Atur titik jemput agar produk bisa dipesan","dispatch","stockBtn")}
+          ${pickupStatus()}
+          ${go("Pengiriman & pembayaran","dispatch","stockBtn")}
           ${kitchenTools()}
           ${go("+ Tambah Produk", "add", "primary")}
           <h3>Produk dan stok <small>${mine.length}</small></h3>
@@ -763,6 +778,10 @@ function show(v, k) {
   );
   icons();
   $("panel").showModal();
+  if(v==="pickup"||v==="dispatch"){
+    $("panel").querySelector('[name="pickup"]').oninput=checkPickup;
+    checkPickup();
+  }
   if((v==="checkout"||v==="foodCheckout")&&checkoutDraft)$("panel").querySelector("select").value=checkoutDraft.method;
   updateCountdown();
   const target = $("googleButton");

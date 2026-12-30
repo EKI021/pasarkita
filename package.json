@@ -1,6 +1,6 @@
 {
   "name": "pasarkita",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "",
   "scripts": {
     "build": "node --check public/food.js && node --check public/app.js && node --check public/delivery.js && node --check src/delivery.mjs && node --check src/index.mjs",

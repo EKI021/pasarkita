@@ -186,7 +186,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "google verify resend login register logout address shop kitchen fav cart product stock dispatch quote pay approve reject claim settle checkout chat cancel step review social"
+            "google verify resend login register logout address shop kitchen fav cart product stock pickup dispatch quote pay approve reject claim settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -493,7 +493,7 @@ async function beginActivation(profile, res) {
         u: profile,
         community,canIncreaseStock: true,
         providers,
-        products: products.map((p) => ({ ...p, shop: users[p.owner].shop, ...(p.food ? {open:!!users[p.owner].foodOpen} : {}) })),
+        products: products.map((p) => ({ ...p, shop: users[p.owner].shop, pickupReady: !!users[p.owner].pickup, ...(p.food ? {open:!!users[p.owner].foodOpen} : {}) })),
         orders: visibleOrders(orders,id,users),
       });
     } catch (e) {

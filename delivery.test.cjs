@@ -43,7 +43,25 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
     return out;
   }
   const img="data:image/png;base64,"+require("node:fs").readFileSync("public/c0.png").toString("base64");
+  await call(0,{action:"address",address:"Alamat pribadi"});
+  assert.equal((await call(1)).products[0].pickupReady,false);
+  await call(1,{action:"pickup",pickup:"-6,106"},400);
+  await call(0,{action:"pickup",pickup:"-96,106"},400);
+  await call(1,{action:"cart",id:0,delta:1});
+  const quote={action:"quote",cart:'{"0":1}',address:"Rumah",destination:"-6.02,106",method:"COD"};
+  assert.match((await call(1,quote,400)).error,/titik jemput/);
+  await call(0,{action:"pickup",pickup:"-6, 106",pickupAddress:"Gerbang toko"});
+  const refreshed=await call(1);
+  assert.equal(refreshed.products[0].pickupReady,true);
+  assert.equal(refreshed.products[0].pickup,undefined);
+  assert.equal((await call(1,quote)).rows[0].fee,4000);
+  await call(1,{action:"cart",id:0,delta:-1});
   await call(0,{action:"dispatch",bank:"Bank test",img,pickup:"-6,106"});
+  const seller=await call(0,{action:"pickup",pickup:"-6,106"});
+  assert.equal(seller.u.address,"Alamat pribadi");
+  assert.equal(seller.u.pickupAddress,"Gerbang toko");
+  assert.equal(seller.u.bank,"Bank test");
+  assert.ok(seller.u.qris);
   for(const method of ["COD","Transfer","QRIS"]){
     await call(1,{action:"cart",id:0,delta:1});
     const data={cart:'{"0":1}',address:"Rumah",destination:"-6.02,106",method};

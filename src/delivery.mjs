@@ -16,9 +16,14 @@ export function fare(start,end){
 }
 export function delivery({s,id,b,db,check,str,now}){
   const {users,products,orders}=s,u=users[id],a=b.action;
-  if(a==="dispatch"){
+  if(a==="pickup"||a==="dispatch"){
     check(u.category==="seller"&&u.shop,"Buka toko terlebih dahulu.");
     u.pickup=point(b.pickup,check);
+    if(b.pickupAddress!==undefined){
+      check(typeof b.pickupAddress==="string"&&b.pickupAddress.length<=240,"Alamat toko maksimal 240 karakter.");
+      u.pickupAddress=b.pickupAddress.trim();
+    }
+    if(a==="pickup")return;
     u.bank=b.bank?.trim()?str(b.bank,150):"";
     if(b.removeQR) delete u.qris;
     if(b.img){
@@ -41,12 +46,12 @@ export function delivery({s,id,b,db,check,str,now}){
       const {img,...p}=products[key],seller=users[p.owner];
       check(Boolean(p.food)===food,"Periksa jenis keranjang.");
       if(food)check(seller.foodOpen,"Restoran sedang tutup. Silakan coba lagi nanti.");
-      check(seller.pickup,"Toko "+seller.shop+" belum mengatur titik jemput. Hubungi penjual.");
+      check(seller.pickup,seller.shop+" belum menyimpan titik jemput. Minta penjual membuka Toko Saya → Titik jemput toko, lalu hitung ulang ongkir.");
       check(p.stock>=qty,"Stok berubah. Periksa keranjang.");
       check(["COD","QRIS","Transfer"].includes(b.method),"Pilih metode pembayaran.");
       const target=b.method==="QRIS"?seller.qris:b.method==="Transfer"?seller.bank:"COD";
       check(target,"Metode belum tersedia di "+seller.shop+". Pilih COD atau hubungi toko.");
-      if(!groups.has(p.owner))groups.set(p.owner,{owner:p.owner,shop:seller.shop,pickup:seller.pickup,
+      if(!groups.has(p.owner))groups.set(p.owner,{owner:p.owner,shop:seller.shop,pickup:seller.pickup,pickupAddress:seller.pickupAddress||"",
         destination,address,method:b.method,target,...fare(seller.pickup,destination),total:0,items:[]});
       const row=groups.get(p.owner);
       row.items.push({...p,qty});
