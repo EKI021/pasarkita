@@ -1,9 +1,12 @@
 const reviewLabels={legacy:"Mitra lama",required:"Perlu verifikasi",pending:"Menunggu pemeriksaan",approved:"Disetujui",rejected:"Perlu perbaikan",buyer:"Pembeli",food:"PasarFood",seller:"Penjual",courier:"Kurir"};
+function verificationGate(){
+  return u.review&&u.review!=="approved"?B(u.review==="pending"?"Cek status verifikasi":"Verifikasi mitra",()=>api(undefined,{},"partner"),"primary"):"";
+}
 function partnerPage(){
   const status=u.review||"legacy";
   let html='<section class="reviewBox"><strong>'+esc(reviewLabels[status])+'</strong><p>'+esc(u.reviewNote||"")+'</p></section>';
-  if(status==="pending")return html+"<p>Dokumen sedang diperiksa. Cek kembali dalam tujuh hari.</p>";
-  if(status==="approved"&&(u.category!=="courier"||u.bankVerified))return html+"<p>Akses mitra aktif.</p>";
+  if(status==="pending")return html+"<p>Dokumen tersimpan dan sedang diperiksa. Menu dan produk bisa diterbitkan setelah disetujui.</p>"+B("Perbarui status",()=>api(undefined,{},"partner"),"primary");
+  if(status==="approved"&&(u.category!=="courier"||u.bankVerified))return html+"<p>Akses mitra aktif.</p>"+(isKitchen()?go("Tambah menu","newDish","primary"):"");
   if(!u.reviewReady)return html+"<p>Pengelola belum mengaktifkan layanan verifikasi.</p>";
   if(isMerchant()&&(!u.bank||!u.shop))return html+"<p>Lengkapi nama toko dan rekening terlebih dahulu.</p>"+go("Lengkapi toko",u.shop?"dispatch":"seller","primary");
   return html+'<form id="partnerForm" autocomplete="off"><label>Nama lengkap sesuai KTP<input required maxlength="100" name="legalName"></label>'+
@@ -24,7 +27,7 @@ function developerPage(){
 async function partnerSubmit(f){
   const button=f.querySelector("button");
   if(button.disabled)return;
-  button.disabled=true;
+  button.disabled=true;button.textContent="Menyiapkan foto…";
   try{
     const values=Object.fromEntries(new FormData(f));
     if(values.photo.type!=="image/jpeg"||values.photo.size>10000000)throw Error("Pilih JPEG maksimal 10 MB.");
@@ -32,9 +35,16 @@ async function partnerSubmit(f){
     const c=document.createElement("canvas"),ratio=Math.min(1,1500/Math.max(img.width,img.height));
     c.width=img.width*ratio;c.height=img.height*ratio;
     c.getContext("2d").drawImage(img,0,0,c.width,c.height);img.close();
-    if(f.isConnected&&$("panel").open)await api("applyPartner",{...values,consent:true,photo:c.toDataURL("image/jpeg",0.82)},"partner");
+    let photo;
+    for(const quality of [.86,.79,.72,.65]){
+      photo=c.toDataURL("image/jpeg",quality);
+      if(photo.length<1092000)break;
+    }
+    if(photo.length>=1092000)throw Error("Foto masih terlalu besar. Ambil ulang dengan latar polos dan pastikan tulisan jelas.");
+    button.textContent="Mengirim pengajuan…";
+    if(f.isConnected&&$("panel").open)await api("applyPartner",{...values,consent:true,photo},"partner");
   }catch(e){if(f.isConnected)$("error").textContent=e.message}
-  finally{button.disabled=false}
+  finally{button.disabled=false;button.textContent="Kirim untuk diperiksa"}
 }
 function bindDeveloper(){
   const f=$("devForm"),out=$("devResults");

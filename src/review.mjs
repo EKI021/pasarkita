@@ -20,7 +20,7 @@ export function setupReview(db,env){
 function seal(data,key,aad){
   const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv("aes-256-gcm",key,iv);
   cipher.setAAD(Buffer.from(aad));
-  const body=Buffer.concat([cipher.update(JSON.stringify(data)),cipher.final()]);
+  const body=Buffer.concat([cipher.update(Buffer.from(JSON.stringify(data),"utf8")),cipher.final()]);
   return Buffer.concat([iv,cipher.getAuthTag(),body]);
 }
 function open(data,key,aad){

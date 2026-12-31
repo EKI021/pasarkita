@@ -12,7 +12,7 @@ function kitchenTools(){
   return '<section class="kitchen"><strong>Pasar Food</strong><p>'+
     (!u.pickup?"Simpan lokasi jemput dan metode pembayaran terlebih dahulu.":u.foodOpen?"Restoran buka · "+products.filter(p=>!p.deleted&&p.food&&p.owner===id).length+" menu":"Aktifkan layanan makanan untuk toko ini.")+'</p>'+
     (!u.pickup?go("Atur titik jemput","dispatch","primary"):
-    (u.foodOpen?go("+ Tambah menu","newDish","primary"):"")+
+    (u.foodOpen?verificationGate()||go("+ Tambah menu","newDish","primary"):"")+
     B(u.foodOpen?"Tutup sementara":u.foodOpen===false?"Buka kembali":"Aktifkan Pasar Food",()=>api("kitchen",{open:!u.foodOpen},"seller"),"link"))+'</section>';
 }
 function menuEditor(){

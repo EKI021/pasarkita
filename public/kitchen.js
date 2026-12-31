@@ -48,6 +48,7 @@ function kitchenDashboard(){
   const sales=completed().filter(o=>o.owner===id&&o.times[5]>=dayStart(0));
   const schedule=h?h.start+" – "+h.end+" "+zones[h.zone]:"Buka dan tutup manual";
   const action=!u.shop?go("Daftarkan dapur","seller","primary"):needsSetup()?go("Lengkapi lokasi & rekening","dispatch","primary"):
+    u.review&&u.review!=="approved"?verificationGate():
     !menu.length?go("Tambah menu pertama","newDish","primary"):
     B(u.foodOpen?"Jeda pesanan baru":h?"Aktifkan jadwal":"Buka dapur",()=>api("kitchen",{open:!u.foodOpen},"home"),"primary");
   el("sellerTools",'<div class="deskTitle"><h2>Dapur PasarFood</h2></div><div class="storeLayout"><div>'+
