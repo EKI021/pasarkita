@@ -1,0 +1,37 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+const vm=require("node:vm"),fs=require("node:fs");
+function setup(){
+  const spoken=[],timers=[];
+  const ctx=vm.createContext({
+    window:{SpeechSynthesisUtterance:class{constructor(text){this.text=text}},
+      speechSynthesis:{getVoices:()=>[],speak:l=>spoken.push(l),cancel(){}}},
+    document:{addEventListener(){},getElementById(){},hidden:false},alertAudio:null,
+    setTimeout(f){timers.push(f);return timers.length},clearTimeout(i){timers[i-1]=null}
+  });
+  for(const file of ["voice","commerce"])vm.runInContext(fs.readFileSync("public/"+file+".js","utf8"),ctx);
+  return {ctx,spoken,next(){spoken.at(-1).onend();timers.at(-1)()}};
+}
+test("Promo dibaca dua kali, perubahan status berurutan dan tanpa duplikat",()=>{
+  const {ctx,spoken,next}=setup();
+  const d={id:1,u:{},products:[{shop:"Almas Store",name:"Ikan",off:20}],orders:[{id:1001}],notices:[]};
+  ctx.receiveNotices(d);
+  d.notices=[{seq:2,view:"track",ref:1001,label:"Sedang diantar · #PK1001"},
+    {seq:1,view:"detail",ref:0,label:"Almas Store · Diskon 20% untuk Ikan"}];
+  ctx.receiveNotices(d);ctx.receiveNotices(d);
+  assert.equal(spoken.length,1);
+  assert.equal(spoken[0].lang,"id-ID");
+  assert.match(spoken[0].text,/Toko Almas Store lagi ada diskon 20 persen/);
+  next();assert.equal(spoken[1].text,spoken[0].text);
+  next();assert.match(spoken[2].text,/sedang diantar/);
+  next();assert.equal(spoken.length,3);
+  d.u.sound=false;d.notices[0].seq=3;ctx.receiveNotices(d);
+  assert.equal(spoken.length,3);
+});
+test("Pesanan penjual memakai nama, jumlah, produk dan metode pembayaran",()=>{
+  const {ctx}=setup();
+  const order={id:1001,buyer:1,items:[{name:"Jeruk",qty:3}],times:[1],method:"COD"};
+  const read=()=>ctx.announcement({label:"Pesanan baru #PK1001 · "+order.method,ref:1001,view:"track"},
+    {orders:[order],community:{people:[null,{name:"Rina"}]}}).text;
+  assert.match(read(),/Rina ingin memesan 3 Jeruk.*Segera proses/);
+  order.method="QRIS";assert.match(read(),/Periksa pembayaran/);
+});

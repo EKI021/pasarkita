@@ -23,6 +23,7 @@ function chime(){
 function receiveNotices(d){
   const latest=d.notices||[], previous=notices[0]?.seq||0;
   const fresh=noticeUser===d.id&&latest[0]?.seq>previous;
+  if(noticeUser!==d.id||d.u.sound===false)pasarVoice.stop();
   notices=latest;
   if(noticeUser!==d.id){
     noticeUser=d.id;
@@ -30,7 +31,11 @@ function receiveNotices(d){
     try{seenNotice=Number(localStorage.getItem("pasar.seen."+d.id))||0}catch{}
   }
   if(fresh){
-    try{if(d.u.sound!==false)chime()}catch{}
+    if(d.u.sound!==false){
+      for(const event of latest.filter(x=>x.seq>previous).reverse()){
+        try{pasarVoice.add(announcement(event,d))}catch{chime()}
+      }
+    }
     if(document.hidden&&window.Notification?.permission==="granted"){
       try{new Notification("PasarKita",{body:latest[0].label,icon:"/logo.svg"}).onclick=()=>window.focus()}catch{}
     }
@@ -46,12 +51,15 @@ function notificationCenter(){
   seenNotice=notices[0]?.seq||0;
   try{localStorage.setItem("pasar.seen."+id,seenNotice)}catch{}
   document.querySelectorAll("header .badge.noticeBadge").forEach(x=>x.remove());
-  return '<div class="noticeTools">'+B(I("volume-2")+" Uji bunyi",chime)+
+  return '<div class="noticeTools">'+B(I("volume-2")+" Uji bunyi",()=>{
+      pasarVoice.stop();
+      pasarVoice.add({text:"Suara PasarKita siap. Anda akan mendengar kabar terbaru di sini."});
+    })+
     B(u.sound===false?"Aktifkan suara":"Matikan suara",()=>api("sound",{enabled:u.sound===false},"alerts"))+
     (window.Notification?.permission==="default"?B("Izinkan notifikasi browser",async()=>{
       await Notification.requestPermission();
       if(view==="alerts")show("alerts");
-    }):"")+'</div><small>Notifikasi diperbarui selama aplikasi terbuka.</small>'+
+    }):"")+'</div><small id="voiceHint" role="status">Ketuk Uji bunyi untuk mencoba suara Indonesia. Nama dan produk dapat terdengar oleh orang sekitar. Aplikasi harus tetap terbuka.</small>'+
     (notices.map(n=>B('<span><b>'+esc(n.label)+'</b><small>'+when(n.time)+'</small></span>'+I("chevron-right"),
       ()=>show(n.view,n.ref),"marketRow"+(n.seq>last?" unread":""))).join("")||"<p>Belum ada notifikasi.</p>");
 }
