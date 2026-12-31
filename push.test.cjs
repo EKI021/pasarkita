@@ -1,0 +1,56 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+const {DatabaseSync}=require("node:sqlite");
+const {randomBytes,createECDH}=require("node:crypto");
+test("Web Push terenkripsi, terikat sesi dan penerima, membersihkan endpoint mati",async t=>{
+  const {initPush,pushAction,sendPush}=await import("./src/push.mjs");
+  const db=new DatabaseSync(":memory:");
+  t.after(()=>db.close());
+  db.exec("CREATE TABLE sessions(token TEXT PRIMARY KEY,id INTEGER,expires INTEGER)");
+  initPush(db);
+  const run=(session,op,sub)=>pushAction(db,session,{op,sub},assert.ok,"https://example.test");
+  const key=await run("a","key");
+  assert.equal(key.key.length,87);
+  assert.deepEqual(await run("b","key"),key);
+  const keys={auth:randomBytes(16).toString("base64url"),p256dh:createECDH("prime256v1").generateKeys().toString("base64url")};
+  await assert.rejects(run("a","on",{keys,endpoint:"https://example.test/x"}));
+  const sent=[];
+  t.mock.method(globalThis,"fetch",async(url,opts)=>{
+    assert.match(opts.headers.authorization,/^vapid /);
+    assert.equal(opts.headers["content-encoding"],"aes128gcm");
+    assert.equal(opts.redirect,"error");
+    assert.ok(opts.body.byteLength>100);
+    sent.push(url.split("/").at(-1));
+    return new Response(null,{status:url.endsWith("/b")?410:201});
+  });
+  for(const [i,name] of ["a","b","c","d","e"].entries()){
+    db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(name,i,name==="d"?1:Date.now()+60000);
+    await run(name,"on",{keys,endpoint:"https://web.push.apple.com/"+name});
+  }
+  await run("a","test");
+  assert.deepEqual(sent,["a"]);
+  sent.length=0;
+  const events=new Map([["buyer",{view:"detail"}],["u1",{view:"orders"}]]);
+  await sendPush(db,[{category:"buyer"},{category:"courier"},{category:"seller"},{category:"buyer"},{category:"buyer",banned:true}],events,"https://example.test");
+  assert.deepEqual(sent.sort(),["a","b"]);
+  assert.equal(db.prepare("SELECT * FROM devices WHERE session='b'").get(),undefined);
+  sent.length=0;
+  await sendPush(db,[{}, {}, {category:"seller"}],new Map([["u2",{view:"dm"}]]),"https://example.test");
+  assert.deepEqual(sent,["c"]);
+  db.exec("DELETE FROM sessions WHERE token='c'");
+  await sendPush(db,[{}, {}, {category:"seller"}],new Map([["u2",{view:"dm"}]]),"https://example.test");
+  assert.deepEqual(sent,["c"]);
+  await run("a","off");
+  await assert.rejects(run("a","test"));
+});
+test("Service worker menampilkan notifikasi tanpa tab terbuka dan membuka pusat notifikasi",async()=>{
+  const listeners={},received=[],opened=[];
+  const self={addEventListener:(k,f)=>listeners[k]=f,registration:{showNotification:(title,opts)=>received.push([title,opts.body])},
+    clients:{matchAll:async()=>[],openWindow:url=>opened.push(url)}};
+  require("node:vm").runInNewContext(require("node:fs").readFileSync("public/push.js","utf8"),{self,URL});
+  let task;const waitUntil=p=>task=p;
+  await listeners.push({waitUntil,data:{text:()=>"Pesanan baru"}});
+  await listeners.notificationclick({waitUntil,notification:{close(){}}});
+  await task;
+  assert.deepEqual(received,[["PasarKita","Pesanan baru"]]);
+  assert.deepEqual(opened,["/?app=1&alerts=1"]);
+});

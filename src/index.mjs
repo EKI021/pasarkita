@@ -1,3 +1,4 @@
+import {initPush,pushAction,sendPush} from "./push.mjs";
 import {track} from "./tracking.mjs";
 import {factor,initOps,restricted,report,operate,overview} from "./ops.mjs";
 
@@ -63,7 +64,7 @@ export class Market extends DurableObject {
     db.exec("CREATE TABLE IF NOT EXISTS notices(seq INTEGER PRIMARY KEY AUTOINCREMENT,audience TEXT,label TEXT,view TEXT,ref INTEGER,time INTEGER)");
     db.exec("CREATE INDEX IF NOT EXISTS notices_by_user ON notices(audience,seq)");
     db.exec("CREATE TABLE IF NOT EXISTS resets(uid INTEGER PRIMARY KEY, digest TEXT UNIQUE, expires INTEGER)");
-    this.config43=env;initOps(db);
+    this.config43=env;initOps(db);initPush(db);
     this.policy=setupReview(db,env);
     this.supportEmail=(env.SUPPORT_EMAIL||"opasarkita@gmail.com").trim().toLowerCase();
     this.resetOrigin=new URL(env.RESET_ORIGIN||"https://pasarkita.myskill.workers.dev").origin;
@@ -234,7 +235,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "tracking report developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
+            "mobilePush tracking report developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -289,6 +290,10 @@ async function beginActivation(profile, res) {
         return res.status(401).json({ error: "Silakan masuk kembali" });
       if(["cart","fav","address","quote","checkout"].includes(a)&&["seller","food","courier"].includes(read().users[id]?.category))
         return res.status(403).json({error:"Gunakan akun pembeli untuk berbelanja."});
+      if(a==="mobilePush"){
+        check(!restricted(read().users[id])&&limit("push:"+id,15),"Akses dibatasi. Tunggu sebentar.");
+        return res.json(await pushAction(db,sha(token),b,check,this.resetOrigin));
+      }
       if(a==="tracking"){
         check(limit("tracking:"+id,40),"Tunggu sebentar sebelum memperbarui GPS.");
         return res.json(track(this.livePins??=new Map(),read(),id,b,check,now()));
@@ -434,6 +439,7 @@ async function beginActivation(profile, res) {
         media=await social.upload(b.media,check);
         check(current()===id);
       }
+      const events=new Map();
       const env=this.config43;
       if(a==="developer"){
         const actor=read().users[id];
@@ -661,18 +667,20 @@ async function beginActivation(profile, res) {
         }
       }
       community=social.apply({s,id,b,media,db,check,str,limit,supportEmail:this.supportEmail});
-      if(a)publish({db,s,id,b,before,promo,agent:community.agent,supportEmail:this.supportEmail});
+      if(a)publish({events,db,s,id,b,before,promo,agent:community.agent,supportEmail:this.supportEmail});
       if (a)
         db.prepare("update market set data=? where id=1").run(
           JSON.stringify(s),
         );
       });
+      if(events.size&&ctx.waitUntil)ctx.waitUntil(sendPush(db,s.users,events,this.resetOrigin).catch(()=>console.warn("Pengiriman push gagal")));
       if(a==="developer"&&b.op==="list"&&env.ANALYTICS){
         try{await snapshot(env.ANALYTICS,s);quote.synced=true}catch{quote.synced=false}
       }
       if(a==="delivered"||a==="cancel")this.livePins?.delete(b.id);
       if(quote)return res.json(quote);
       if (auth || a === "logout") {
+        if(token)db.prepare("DELETE FROM devices WHERE session=?").run(sha(token));
         if (token) db.prepare("DELETE FROM sessions WHERE token=?").run(sha(token));
         if (auth) {
           const t = crypto.randomBytes(32).toString("hex");
@@ -681,6 +689,7 @@ async function beginActivation(profile, res) {
         } else res.clearCookie(cookie, opts);
       }
       const { hash, googleSub, salt: privateSalt, ...profile } = u;
+      if(id!==null)profile.pushActive=!!token&&!auth&&!!db.prepare("SELECT 1 FROM devices WHERE session=?").get(sha(token));
       if(id!==null)profile.sessionCount=db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE id=? AND expires>?").get(id,now()).n;
       if(u.category==="buyer"){
         const available=k=>!blocked(users[products[k]?.owner]);

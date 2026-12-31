@@ -36,9 +36,7 @@ function receiveNotices(d){
         try{pasarVoice.add(announcement(event,d))}catch{chime()}
       }
     }
-    if(document.hidden&&window.Notification?.permission==="granted"){
-      try{new Notification("PasarKita",{body:latest[0].label,icon:"/logo.svg"}).onclick=()=>window.focus()}catch{}
-    }
+    if(!document.hidden&&!(view==="alerts"&&$("panel").open)&&(!d.u.pushActive||window.Notification?.permission!=="granted"))mobilePush.banner(latest[0].label);
     return latest[0].label;
   }
 }
@@ -51,15 +49,11 @@ function notificationCenter(){
   seenNotice=notices[0]?.seq||0;
   try{localStorage.setItem("pasar.seen."+id,seenNotice)}catch{}
   document.querySelectorAll("header .badge.noticeBadge").forEach(x=>x.remove());
-  return '<div class="noticeTools">'+B(I("volume-2")+" Uji bunyi",()=>{
+  return mobilePush.settings()+'<div class="noticeTools">'+B(I("volume-2")+" Uji bunyi",()=>{
       pasarVoice.stop();
       pasarVoice.add({text:"Suara PasarKita siap. Anda akan mendengar kabar terbaru di sini."});
     })+
-    B(u.sound===false?"Aktifkan suara":"Matikan suara",()=>api("sound",{enabled:u.sound===false},"alerts"))+
-    (window.Notification?.permission==="default"?B("Izinkan notifikasi browser",async()=>{
-      await Notification.requestPermission();
-      if(view==="alerts")show("alerts");
-    }):"")+'</div><small id="voiceHint" role="status">Ketuk Uji bunyi untuk mencoba suara Indonesia. Nama dan produk dapat terdengar oleh orang sekitar. Aplikasi harus tetap terbuka.</small>'+
+    B(u.sound===false?"Aktifkan suara":"Matikan suara",()=>api("sound",{enabled:u.sound===false},"alerts"))+'</div><small id="voiceHint" role="status">Ketuk Uji bunyi untuk mencoba suara Indonesia. Nama dan produk dapat terdengar oleh orang sekitar. Aplikasi harus tetap terbuka.</small>'+
     (notices.map(n=>B('<span><b>'+esc(n.label)+'</b><small>'+when(n.time)+'</small></span>'+I("chevron-right"),
       ()=>show(n.view,n.ref),"marketRow"+(n.seq>last?" unread":""))).join("")||"<p>Belum ada notifikasi.</p>");
 }

@@ -10,3 +10,5 @@
   Cache-Control: no-cache
 /index.html
   Cache-Control: no-cache
+/push.js
+  Cache-Control: no-cache

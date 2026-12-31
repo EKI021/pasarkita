@@ -230,6 +230,7 @@ async function api(action, data = {}, dest, k) {
       document.body.prepend(flag);
     }
     if (dest) show(dest, k);
+    mobilePush.session();
     if(action==="pickup"||action==="dispatch")$("orderNotice").textContent="Titik jemput tersimpan.";
     if(!network && action==="social")throw Error("Jalankan server versi 1.2.0.");
 

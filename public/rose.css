@@ -111,3 +111,14 @@ header button:has(.noticeBadge){position:relative}
 .bubble .socialFace,.reviews .socialFace{width:32px;height:32px}
 .socialProfile .socialFace{width:56px;height:56px}
 .momentTools{display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px}
+.pushSettings{display:grid;gap:10px;margin-bottom:14px;line-height:1.45}
+.pushSettings small:empty{display:none}
+.pushBanner{
+ position:fixed;inset:max(12px,env(safe-area-inset-top)) 0 auto;margin:0 auto;
+ z-index:9999;width:min(420px,94vw);display:flex;align-items:center;gap:8px;
+ background:#fffaf6;color:#532c33;border:1px solid #efc7ce;border-radius:18px;
+ padding:10px 12px;box-shadow:0 8px 32px #57102a29
+}
+.pushBanner button{min-height:44px;min-width:44px;text-align:center;font-size:22px}
+.pushBanner button:first-child{display:grid;gap:4px;flex:1;text-align:left;font-size:14px;overflow-wrap:anywhere}
+.pushBanner b{color:#ad2450}

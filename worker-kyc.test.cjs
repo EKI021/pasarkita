@@ -3,6 +3,10 @@ const {Miniflare,convertV4MiniflareOptions}=require('miniflare');
 test("Worker SQLite: pengajuan foto PasarFood",async t=>{
  const script=require("esbuild").buildSync({stdin:{resolveDir:__dirname,contents:`
  import {Market} from "./src/index.mjs";
+ globalThis.fetch=async (endpoint,options)=>{
+   if(endpoint!=="https://fcm.googleapis.com/fcm/send/test"||options.headers["content-encoding"]!=="aes128gcm")throw Error("Unexpected push");
+   return new Response(null,{status:201});
+ };
  import crypto from "node:crypto";
  export class Fixture extends Market{
    async fetch(request){
@@ -25,6 +29,19 @@ test("Worker SQLite: pengajuan foto PasarFood",async t=>{
  const r=await mf.dispatchFetch("https://example.test/api",{method:"POST",headers:{"content-type":"application/json",origin:"https://example.test","x-pasar":"1",cookie:"__Host-pasar="+actor},body:JSON.stringify(body)});
  const d=await r.json();assert.equal(r.status,status,d.error);return d;
  }
+ const pushKey=await call({action:"mobilePush",op:"key"});
+ assert.match(pushKey.key,/^[\w-]{87}$/);
+ assert.deepEqual(await call({action:"mobilePush",op:"key"},"admin"),pushKey);
+ await call({action:"mobilePush",op:"key"},"invalid",401);
+ const c=require("node:crypto");
+ const sub={endpoint:"https://fcm.googleapis.com/fcm/send/test",keys:{
+   auth:c.randomBytes(16).toString("base64url"),p256dh:c.createECDH("prime256v1").generateKeys().toString("base64url")}};
+ await call({action:"mobilePush",op:"on",sub});
+ assert.equal((await call({})).u.pushActive,true);
+ assert.equal((await call({},"admin")).u.pushActive,false);
+ await call({action:"mobilePush",op:"test"});
+ await call({action:"mobilePush",op:"off"});
+ assert.equal((await call({})).u.pushActive,false);
  const d=await call({action:"applyPartner",legalName:"Test",legalAddress:"Alamat uji",nik:"0".repeat(16),consent:true,photo:"data:image/jpeg;base64,"+photo.toString("base64")});
  assert.equal(d.u.review,"pending");
  const dish={action:"product",food:"Camilan",cat:"2",name:"Uji",desc:"Menu uji",price:"18000",stock:"25",prep:"20",img:"data:image/png;base64,"+require("node:fs").readFileSync("public/c0.png").toString("base64")};

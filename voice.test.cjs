@@ -1,8 +1,9 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const vm=require("node:vm"),fs=require("node:fs");
 function setup(){
-  const spoken=[],timers=[];
+  const spoken=[],timers=[],banners=[];
   const ctx=vm.createContext({
+    view:"home",mobilePush:{banner:text=>banners.push(text)},banners,
     window:{SpeechSynthesisUtterance:class{constructor(text){this.text=text}},
       speechSynthesis:{getVoices:()=>[],speak:l=>spoken.push(l),cancel(){}}},
     document:{addEventListener(){},getElementById(){},hidden:false},alertAudio:null,
@@ -19,6 +20,7 @@ test("Promo dibaca dua kali, perubahan status berurutan dan tanpa duplikat",()=>
     {seq:1,view:"detail",ref:0,label:"Almas Store · Diskon 20% untuk Ikan"}];
   ctx.receiveNotices(d);ctx.receiveNotices(d);
   assert.equal(spoken.length,1);
+  assert.deepEqual(ctx.banners,["Sedang diantar · #PK1001"]);
   assert.equal(spoken[0].lang,"id-ID");
   assert.match(spoken[0].text,/Toko Almas Store lagi ada diskon 20 persen/);
   next();assert.equal(spoken[1].text,spoken[0].text);

@@ -225,7 +225,7 @@ async function refreshOrders(){
     u=d.u;orders=d.orders;network=d.community;products=d.products;
     render();
     const panel=$("panel");
-    if(!panel.open){if(text)note(text);return}
+    if(!panel.open)return;
     if(view==="directory")listShops();
     if(!panels.dirty()&&["cart","foodCart","detail","fav","profile","food","lane","orders","track","alerts","dm","seller","orderChat","inbox","support"].includes(view)&&!panel.querySelector("input:focus,textarea:focus,details.reviews[open],#proofBox img")&&
        ![...panel.querySelectorAll("input,textarea")].some(x=>x.type!=="hidden"&&x.value)){
