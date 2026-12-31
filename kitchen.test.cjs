@@ -102,10 +102,12 @@ test("Empat peran melalui OTP dan transaksi PasarFood", async t => {
   await call("buyer",{...admin,op:"resolve",target:reports[0].id});
   await call("food",{action:"cart",id:0,delta:1},403);
   await call("food",{action:"availability",online:true},400);
-  await call("buyer",{action:"cart",id:0,delta:1},400);
-  await call("food",{action:"kitchen",open:true});
-  await call("buyer",{action:"cart",id:0,delta:1});
+  const saved=await call("buyer",{action:"cart",id:0,delta:1});
+  assert.equal(saved.products[0].open,false);
+  assert.deepEqual(saved.u.foodCart,{"0":1});
   const order={action:"quote",basket:"food",cart:'{"0":1}',method:"COD",destination:"-6.02,106",recipient:"Uji",address:"Rumah"};
+  await call("buyer",order,400);
+  await call("food",{action:"kitchen",open:true});
   const {signature}=await call("buyer",order);
   await call("food",{action:"kitchen",open:false});
   await call("buyer",{...order,action:"checkout",signature},400);

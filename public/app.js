@@ -515,10 +515,10 @@ function show(v, k) {
         )) +
         (p.owner === id
           ? go("Kelola produk", "seller", "primary")
-          : ["seller","courier","food"].includes(u.category)?"":p.food&&!p.open?" Restoran tutup sementara":p.stock
+          : ["seller","courier","food"].includes(u.category)?"":p.food?foodActions(p):p.stock
             ? B(
                 "Tambah ke Keranjang",
-                () => api("cart", { id: k, delta: 1 }, p.food?"foodCart":"cart"),
+                () => api("cart", { id: k, delta: 1 }, "cart"),
                 "primary",
               )
             : " Stok habis");
@@ -540,7 +540,7 @@ function show(v, k) {
               ),
             )
             .join("") +
-          B("Checkout · " + rp(total),()=>api(undefined,{},isFood?"foodCheckout":"checkout"),"primary") +
+          (isFood&&cart.some(x=>!x.open)?foodClosed(cart.find(x=>!x.open),v):B("Checkout · " + rp(total),()=>api(undefined,{},isFood?"foodCheckout":"checkout"),"primary")) +
           (isFood?B("Tambah menu lain",()=>show("food",cart[0].owner)):B("Lanjut belanja", () => $("panel").close()))
         : "Keranjang masih kosong";
       if(!isFood&&foodCount())s=go("Keranjang Food · "+foodCount()+" porsi","foodCart","primary")+s;
@@ -551,6 +551,10 @@ function show(v, k) {
       if(checkoutDraft && (checkoutDraft.basket==="food")!==isFood) checkoutDraft=null;
       t=isFood?"Checkout Food":"Checkout";
       if(!cart.length)return show(isFood?"foodCart":"cart");
+      if(isFood&&cart.some(x=>!x.open)){
+        s=foodClosed(cart.find(x=>!x.open),v)+go("Kembali ke keranjang","foodCart");
+        break;
+      }
       if(cart.some(x=>x.pickupReady===false)){
         const names=[...new Set(cart.filter(x=>x.pickupReady===false).map(x=>esc(x.shop)))];
         s='<div class="warn"><b>Menunggu titik jemput penjual</b><p>'+names.join(" · ")+'</p>Minta penjual menyimpan titik GPS di Toko Saya → Titik jemput toko. Keranjang Anda tetap tersimpan.</div>'+
@@ -701,6 +705,7 @@ function show(v, k) {
           ${go("Pengiriman & pembayaran","dispatch","stockBtn")}
           ${isKitchen()||u.goodsOnly?"":kitchenTools()}
           ${needsSetup()?"":verificationGate()||(isKitchen()?go("+ Tambah menu","newDish","primary"):go("+ Tambah Produk", "add", "primary"))}
+          ${isKitchen()&&mine.length&&!needsSetup()&&(!u.review||u.review==="approved")?kitchenNotice():""}
           <h3>${isKitchen()?"Menu dan porsi":"Produk dan stok"} <small>${mine.length}</small></h3>
           ${mine.map(x => `<article class="invCard">
             <div class="invDetails">

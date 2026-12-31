@@ -86,3 +86,7 @@ body:is(.sellerMode,.driverMode) main{max-width:1060px}
 header button:has(.noticeBadge){position:relative}
 .invActions .lockedDelete:disabled{background:#f2eae5;color:#735e57;opacity:1;cursor:not-allowed}
 .deleteReason{margin-top:12px;padding:12px;border-radius:12px;background:#ffefdf;color:#674433;font-size:14px;line-height:1.5}
+
+.foodActions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;margin:14px 0}
+.foodActions button{min-height:48px;margin:0;width:100%;border-radius:14px}
+.foodActions button:disabled{background:#f1e8e3;color:#705751;cursor:not-allowed;opacity:1}

@@ -44,7 +44,7 @@ function foodScreen(owner){
         '</small><small>Mulai '+rp(Math.min(...(ready.length?ready:dishes).map(p=>p.price)))+'</small></span>'+I("chevron-right"),()=>show("food",i),"foodTile");
     }else for(const p of dishes){
       html+='<div data-kind="'+esc(p.food)+'">'+B('<img alt="" src="'+p.img+'"><span><strong>'+esc(p.name)+'</strong><small>'+esc(p.food)+' · '+p.prep+
-        ' menit</small><small>'+(!p.open?"Tutup":p.stock?p.stock+" porsi":"Habis")+'</small><b>'+priceLabel(p)+'</b></span>'+I("chevron-right"),()=>show("detail",p.id),"foodTile")+'</div>';
+        ' menit</small><small>'+(!p.open?"Tutup":p.stock?p.stock+" porsi":"Habis")+'</small><b>'+priceLabel(p)+'</b></span>'+I("chevron-right"),()=>show("detail",p.id),"foodTile")+(u.category==="buyer"&&p.stock?B("+ Keranjang",()=>api("cart",{id:p.id,delta:1},"foodCart"),"soft"):"")+'</div>';
     }
   }
   return html+(foodCount()?go("Keranjang Food · "+foodCount()+" porsi","foodCart","primary foodBag"):"");
@@ -52,3 +52,29 @@ function foodScreen(owner){
 document.addEventListener("change",e=>{
   if(e.target.id==="kind")document.querySelectorAll("[data-kind]").forEach(node=>node.hidden=!!e.target.value&&node.dataset.kind!==e.target.value);
 });
+
+function foodClosed(p,view,key){
+  const h=p.hours;
+  const reason=h?"Jam buka "+esc(h.start)+" – "+esc(h.end)+" "+zones[h.zone]:"Dapur sedang menjeda pesanan.";
+  return '<div class="warn"><b>Restoran tutup sementara</b><p>'+reason+
+    ' Menu bisa disimpan di keranjang. Pesan setelah restoran buka.</p>'+
+    B("Cek lagi",()=>api(undefined,{},view,key),"link")+'</div>';
+}
+function foodActions(p){
+  const qty=u.foodCart?.[p.id]||0;
+  const available=p.stock>qty;
+  const add=B("Tambah ke keranjang",()=>api("cart",{id:p.id,delta:1},"foodCart"),"soft");
+  const buy=()=>qty?api(undefined,{},"foodCheckout"):api("cart",{id:p.id,delta:1},"foodCheckout");
+  const ready=p.open&&p.stock>0&&qty<=p.stock;
+  return (!p.open?foodClosed(p,"detail",p.id):"")+
+    (qty?'<small>'+qty+' porsi di keranjang · Total '+foodCount()+' porsi dari restoran ini</small>':"")+
+    (!p.stock?'<p>Menu habis</p>':qty>p.stock?'<p>Kurangi jumlah porsi di keranjang.</p>':"")+
+    '<div class="foodActions">'+(available?add:'<button disabled>Tambah ke keranjang</button>')+
+    (ready?B("Pesan sekarang",buy,"primary"):'<button disabled>Pesan sekarang</button>')+'</div>';
+}
+function kitchenNotice(){
+  if(u.accepting)return "";
+  return '<div class="warn"><b>Pesanan belum dibuka</b><p>Pembeli dapat menyimpan menu, tetapi belum bisa checkout.</p>'+
+    (!u.foodOpen?B(u.hours?"Aktifkan jadwal":"Buka dapur",()=>api("kitchen",{open:true},"seller"),"primary"):"")+
+    (u.hours?go("Jam buka dapur","hours","link"):"")+'</div>';
+}

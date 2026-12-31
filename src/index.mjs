@@ -596,7 +596,6 @@ async function beginActivation(profile, res) {
         check(p.owner !== id, "Gunakan akun pembeli untuk produk sendiri");
         const basket = p.food ? (u.foodCart ??= {}) : u.cart;
         if(p.food && b.delta===1){
-          check(accepting(users[p.owner],now()), "Restoran sedang tutup.");
           check(Object.keys(basket).every(k=>products[k].owner===p.owner),
             "Selesaikan atau kosongkan pesanan restoran sebelumnya di Keranjang Food.");
         }
@@ -699,7 +698,7 @@ async function beginActivation(profile, res) {
         notices:id===null?[]:db.prepare("SELECT seq,label,view,ref,time FROM notices WHERE audience IN (?,?) ORDER BY seq DESC LIMIT 50").all("u"+id,u.category||"buyer"),
         community,canIncreaseStock: true,
         providers:{...providers,places:!!this.placesKey},
-        products: products.map((p) => p.deleted||p.owner!==id&&(p.hidden||blocked(users[p.owner])) ? {id:p.id,deleted:true,stock:0} : ({ ...p, ...(p.owner===id&&active?.has(p.id)?{blockingOrder:active.get(p.id)}:{}), shop: users[p.owner].shop, pickupReady: !!users[p.owner].pickup, ...(p.food ? {open:accepting(users[p.owner],serviceTime)} : {}) })),
+        products: products.map((p) => p.deleted||p.owner!==id&&(p.hidden||blocked(users[p.owner])) ? {id:p.id,deleted:true,stock:0} : ({ ...p, ...(p.owner===id&&active?.has(p.id)?{blockingOrder:active.get(p.id)}:{}), shop: users[p.owner].shop, pickupReady: !!users[p.owner].pickup, ...(p.food ? {open:accepting(users[p.owner],serviceTime),hours:users[p.owner].foodOpen?users[p.owner].hours:null} : {}) })),
         orders: visibleOrders(orders,id,users),
       });
     } catch (e) {
