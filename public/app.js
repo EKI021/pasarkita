@@ -439,6 +439,7 @@ function show(v, k) {
     v = "login";
   if(v==="confirmOrder"&&!checkoutDraft)v="cart";
   if(!panels.enter(v,k))return;
+  $("panel").classList.toggle("devScreen",v==="developer");
   view = v;
   selectTab(v);
   key = k;

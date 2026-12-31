@@ -16,8 +16,8 @@ function partnerPage(){
     '<label class="reviewCheck"><input type="checkbox" name="consent" required>Saya setuju dengan pemrosesan data untuk verifikasi mitra.</label><button class="primary">Kirim untuk diperiksa</button></form>';
 }
 function developerPage(){
-  return '<form id="devForm" autocomplete="off"><label>Kunci akses developer<input type="password" required name="secret" autocomplete="off"></label>'+
-    '<label>Kode Authenticator · berlaku untuk sesi 5 menit<input inputmode="numeric" name="code" maxlength="6" autocomplete="one-time-code"></label>'+
+  return '<form id="devForm" autocomplete="off"><details open><summary>Keamanan akses</summary><div class="devKeys"><label>Kunci akses developer<input type="password" required name="secret" autocomplete="off"></label>'+
+    '<label>Kode Authenticator · berlaku untuk sesi 5 menit<input type="password" inputmode="numeric" name="code" maxlength="6" autocomplete="one-time-code"></label></div></details>'+
     '<div class="reviewTools"><select name="filter" aria-label="Kategori">'+["pending","","required","approved","rejected","legacy","buyer","seller","food","courier"].map(k=>'<option value="'+k+'">'+(reviewLabels[k]||"Semua akun")+'</option>').join("")+
     '</select><input name="q" placeholder="Nama, toko, #ID" aria-label="Cari akun"></div><button class="primary">Tampilkan dashboard</button></form><section id="devResults" aria-live="polite"></section>';
 }
@@ -38,6 +38,7 @@ async function partnerSubmit(f){
 }
 function bindDeveloper(){
   const f=$("devForm"),out=$("devResults");
+  f.after($("error"));
   let busy=false,page=0,contentPage=0;
   const btn=(label,op,i,revision)=>'<button type="button" data-review="'+op+'" data-target="'+i+'" data-revision="'+esc(revision||"")+'">'+label+'</button>';
   async function run(op="list",target,revision){
@@ -56,15 +57,18 @@ function bindDeveloper(){
       const d=await response.json();
       if(!out.isConnected||!$("panel").open)return;
       if(!response.ok)throw Error(d.error||"Permintaan gagal");
+      f.querySelector("details").open=false;
+      f.elements.code.value="";
+      f.querySelector("button").textContent="Perbarui";
       if(op==="checkpoint"){prompt("Simpan bookmark pemulihan secara privat",d.bookmark);return}
       if(op==="list"){
         const labels=["Pembeli","Penjual","Kurir","PasarFood","Produk","Pesanan"];
-        out.innerHTML=opsView(d,btn,contentPage)+'<div class="reviewStats">'+[...d.counts,d.products,d.orders].map((n,i)=>'<div>'+labels[i]+'<strong>'+n+'</strong></div>').join("")+'</div><h3>'+d.total+' akun ditemukan</h3>'+
+        out.innerHTML='<div class="reviewStats">'+[...d.counts,d.products,d.orders].map((n,i)=>'<div>'+labels[i]+'<strong>'+n+'</strong></div>').join("")+'</div>'+opsView(d,btn,contentPage)+'<h3>'+d.total+' akun ditemukan</h3><div class="devAccounts">'+
           d.rows.map(x=>'<article class="reviewBox"><strong>#'+x.id+' · '+esc(x.name)+'</strong><p>'+esc(reviewLabels[x.category])+' '+esc(x.shop||"")+'</p>'+
           (x.id===id?"":'<details><summary>Akses · '+esc(x.access)+'</summary>'+(x.access==="Aktif"?btn("Tangguhkan 24 jam","suspend",x.id)+btn("Blokir","ban",x.id):btn("Pulihkan","restore",x.id))+'</details>')+
           (x.status==="buyer"?"":esc(reviewLabels[x.status]))+
           (x.status==="pending"?btn("Periksa dokumen","inspect",x.id,x.revision):["legacy","approved"].includes(x.status)?btn("Minta verifikasi ulang","request",x.id,x.revision):"")+'</article>').join("")+
-          (page?btn("Sebelumnya","prev"):"")+((page+1)*25<d.total?btn("Selanjutnya","next"):"")+
+          '</div>'+(page?btn("Sebelumnya","prev"):"")+((page+1)*25<d.total?btn("Selanjutnya","next"):"")+
           '<details><summary>Riwayat akses terbaru</summary>'+d.logs.map(l=>'<p>'+new Date(l.at).toLocaleString("id-ID")+' · #'+l.actor+' → #'+l.subject+' · '+esc(l.event)+'</p>').join("")+'</details>';
       }else if(op==="inspect"){
         const x=d.data;
@@ -75,8 +79,8 @@ function bindDeveloper(){
       }else{
         out.textContent="Keputusan tersimpan.";busy=false;return run();
       }
-      out.scrollIntoView({block:"start"});
-    }catch(e){error.textContent=e.message;error.scrollIntoView()}
+      $("panel").scrollTop=0;
+    }catch(e){f.querySelector("details").open=true;error.textContent=e.message;$("panel").scrollTop=0}
     finally{busy=false}
   }
   f.onsubmit=e=>{e.preventDefault();page=0;run()};
