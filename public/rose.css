@@ -1,0 +1,75 @@
+body{background:#fffaf4;color:#482727;--g:#bc2757;--edge:#eed5c9;--milk:#fffaf4}
+header,#mobile,dialog,.welcomeText{background:var(--milk);color:#482727}
+#logo{color:#492127}#logo img{width:37px}
+.bar .chatLaunch{display:flex}
+.bar .avatar b{background:#ffd6df;color:#922046}
+.search,input,textarea,select{background:#fffefa;border-color:#ecd3ca}
+.primary,.deskActions .primary{color:#fff;background:linear-gradient(165deg,#d83969,#b92050);box-shadow:0 4px 12px #9b213521}
+.primary:hover{background:#a61e46;color:white}
+#hero{background:radial-gradient(ellipse at 78% 50%,#ffe3de,transparent 54%),linear-gradient(140deg,#ffdae0,#fa96ac);color:#68132c}
+#hero img{width:50%;height:99%;object-fit:contain;right:3%;top:0;mask-image:none}
+#copy h1,#copy span{color:#701732;font-size:clamp(46px,5vw,72px);line-height:.96}
+#copy .tag{display:none}
+#copy h1{margin:0 0 14px}
+#copy .primary{border-radius:30px;padding:11px 22px}
+.foodEntry,.foodHead{background:linear-gradient(105deg,#f3c99f,#f9e3cd);color:#502321}
+.foodEntry{padding:8px 20px}.foodEntry em,.foodEntry small,.foodHead small{color:#703726}
+.foodIcon{background:transparent url(rose-3.webp) center/contain no-repeat;width:64px;height:53px}.foodIcon svg{display:none}
+.category img{background:#fce4dc!important}.category:nth-child(2n) img{background:#ffdae1!important}
+.card,.deliveryCard,.inventory,.invCard,.box,.shopLocations{border-color:var(--edge)}
+.card{background:#fffcf9}
+.socialRow,.tip,.bubble.mine{background:#ffe7ec}.bubble{background:#faeddf}
+.welcomeCard,.signedOut #welcome{background:linear-gradient(#ffdae2,#fff8ee)}.welcomeArt{mask-image:none;max-height:40vh;object-fit:contain}
+.roleLabel{font-weight:750;color:#943951;background:#ffe1e6;padding:7px 12px;border-radius:20px}
+body:is(.sellerMode,.driverMode) :is(#hero,#foodPortal,#categoriesTitle,#cats,#results,#grid){display:none!important}
+body:is(.sellerMode,.driverMode) main{max-width:1060px}
+.deskTitle{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:24px 0 16px}
+.deskTitle h2{margin:0;font-size:28px;letter-spacing:-1px}.deskTitle small{overflow-wrap:anywhere}
+.storeLayout,.driverLayout{display:grid;grid-template-columns:1.3fr 1fr;gap:26px}
+.shopHero{border-radius:23px;display:flex;align-items:center;background:linear-gradient(125deg,#f4d5b7,#efbb8f);padding:0 0 0 6%;height:238px;justify-content:space-between;font-weight:700}
+.shopHero img{width:50%;max-height:100%;object-fit:contain}.shopHero strong,#driverStats strong{display:block;font-size:clamp(25px,3.5vw,40px);letter-spacing:-1.4px;margin:6px 0;overflow-wrap:anywhere}
+.shopHero div{min-width:0}
+.counts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.counts button,.deskRow,.week,.tripSheet{border:1px solid var(--edge);border-radius:16px;background:#fff6ee;padding:17px}
+.counts button{text-align:left;font-size:14px}.counts svg,.deskRow svg{color:#a24538;flex-shrink:0}
+.counts b{display:block;font-size:24px;margin-top:4px}
+.deskRow{width:100%;justify-content:flex-start;margin:10px 0;gap:13px;font-size:16px}
+.deskRow svg:last-child{margin-left:auto;width:17px}
+.storeLinks .primary{width:100%;height:54px;font-size:18px}
+.week{margin-top:18px}.week h3{margin:0 0 16px}.week div{display:flex;align-items:end;justify-content:space-between;overflow:auto;gap:8px}
+.week span{text-align:center;font-size:12px;flex:1}.week i{display:block;width:65%;background:#da537a;margin:6px auto;border-radius:6px}
+.shift{padding:8px 12px;background:#805753;border-radius:30px;color:white}
+.shift i{width:20px;height:20px;background:white;border-radius:50%;order:-1}.shift.on{background:#bd2656}.shift.on i{order:1}.shift:hover{color:white}
+.mapWrap{position:relative;border-radius:22px;overflow:hidden;isolation:isolate;background:#f9eada}
+#driverMap{height:100%;min-height:410px;background:#f7e5d4}
+#driverMap .leaflet-tile-pane{filter:sepia(.46) saturate(.8)}
+#driverMap .leaflet-control a{color:#492727}
+#locator{position:absolute;bottom:26px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;z-index:1001}
+#locator>*{background:var(--milk);color:#95264a;border-radius:20px;padding:9px 13px;box-shadow:0 3px 14px #41212320}
+#gpsNote{font-size:12px;max-width:65%}
+.tripSheet{background:var(--milk);padding:22px}
+#driverTasks{margin:18px 0;padding-top:15px;border-top:1px solid var(--edge)}
+#driverTasks button{width:100%;margin:6px 0}
+.radar{display:flex;align-items:center;gap:10px;font-weight:700;color:#a7264f}
+#mobile{z-index:1200;border-color:var(--edge)}
+#mobile button:first-child:not(.activeTab){color:inherit}
+#mobile button.activeTab{color:var(--g);background:#ffdfe6;border-radius:14px;padding:6px 12px}
+@media(max-width:740px){
+  .storeLayout,.driverLayout{display:block}
+  .deskTitle{margin:17px 0 12px}.deskTitle h2{font-size:24px}
+  .shopHero{height:165px}.shopHero img{width:47%}.counts button{font-size:13px;padding:12px 6px}.counts{margin-bottom:14px}
+  #driverMap{min-height:0;height:39dvh}.tripSheet{border:0;padding:17px 8px}
+  .roleLabel,.bar .avatar span,.bar .avatar svg,.bar button[aria-label=Keranjang],.bar button[aria-label=Favorit]{display:none}
+  .bar{gap:12px}.bar .chatLaunch{font-size:0;gap:0;background:none}.bar .avatar{font-size:12px}
+  .bar #logo{font-size:21px}.bar #logo img{width:31px}
+  #copy h1,#copy span{font-size:clamp(31px,9vw,48px)}#copy p{display:none}#copy .primary{font-size:14px;padding:9px 15px}
+  #hero img{width:56%;right:0}#hero{height:190px}
+  #cats{grid-template-columns:repeat(4,1fr)}#cats .category:nth-child(n+4):not(:last-child){display:none}
+  #mobile{padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
+  main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .foodEntry{gap:10px;padding:5px 12px}.foodIcon{width:46px}
+}
+.courierFace{width:36px;height:36px;object-fit:cover;border-radius:50%}
+#mapError{position:absolute;z-index:1002;right:10px;top:10px;padding:8px;background:#fffaf4;border-radius:10px}
+@media(max-width:740px){.bar .chatLaunch{font-size:12px;gap:3px}.bar button[aria-label=Notifikasi]{padding:0}.bar .avatar{font-size:0;gap:0}.bar .avatar svg{display:block}.bar .avatar b{font-size:14px}.bar .avatar b+span+svg{display:none}.bar{gap:9px}}
+@media(max-width:370px){.bar .chatLaunch{font-size:0;gap:0}.bar #logo{font-size:18px}.bar{gap:6px}}

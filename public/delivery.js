@@ -148,9 +148,11 @@ function settlement(o){
     (receiver?B("Konfirmasi penerimaan",()=>{if(confirm("Sudah menerima "+rp(amount)+"?"))api("settle",{id:o.id},"track",o.id)},"primary"):""))+'</section>';
 }
 function orderList(){
-  return orders.map(o=>'<section class="deliveryCard"><small>'+(o.food?"Pasar Food · ":"")+'#PK'+o.id+' · '+esc(o.shop||network.people[o.owner]?.shop||"Toko")+'</small><strong>'+orderStatus(o)+'</strong>'+
+  const list=u.category==="courier"?[...offers(),...orders.filter(o=>!o.offer)]:orders;
+  return list.map(o=>'<section class="deliveryCard"><small>'+(o.food?"Pasar Food · ":"")+'#PK'+o.id+' · '+esc(o.shop||network.people[o.owner]?.shop||"Toko")+'</small><strong>'+orderStatus(o)+'</strong>'+
     (o.offer?esc(o.method)+" · "+distanceLabel(o.meters)+" · Ongkir "+rp(o.fee||0)+
-       B("Ambil tugas",()=>api("claim",{id:o.id},"track",o.id),"primary"):
+       (o.away!=null?"<small>Ke toko sekitar "+distanceLabel(o.away)+"</small>":"")+
+       B("Lewati",()=>api("decline",{id:o.id},"orders"),"link")+B("Ambil tugas",()=>api("claim",{id:o.id},"track",o.id),"primary"):
        '<span>'+esc(o.items[0].name)+' · '+rp(o.total)+'</span>'+
        (o.messages.length?'<small>Pesan terakhir dari '+esc(o.messages.at(-1).name)+'</small>':"")+
        B("Lihat pesanan →",()=>show("track",o.id),"link")+B(I("message-circle")+" Chat pesanan",()=>show("orderChat",o.id),"stockBtn"))+'</section>').join("")||
@@ -208,11 +210,18 @@ async function refreshOrders(){
     const changed=JSON.stringify(d.orders)!==JSON.stringify(orders);
     const dmChanged=JSON.stringify(d.community.messages)!==JSON.stringify(network.messages);
     const supportChanged=JSON.stringify(d.community.support)!==JSON.stringify(network.support);
-    if(!changed&&!dmChanged&&!supportChanged)return;
+    const shiftChanged=u.category==="courier"&&d.u.online!==u.online;
+    if(!changed&&!dmChanged&&!supportChanged&&!shiftChanged)return;
+    if(shiftChanged)u.online=d.u.online;
     const updated=d.orders.find(x=>JSON.stringify(x)!==JSON.stringify(orders.find(y=>y.id===x.id)));
     const chat=updated?.messages?.length>(orders.find(o=>o.id===updated.id)?.messages?.length||0);
     orders=d.orders;network=d.community;products=d.products;
     render();
+    if(updated?.offer&&u.sound&&alertAudio&&offers().some(o=>o.id===updated.id)){
+      const beep=alertAudio.createOscillator(),gain=alertAudio.createGain();
+      gain.gain.value=.06;beep.frequency.value=680;
+      beep.connect(gain).connect(alertAudio.destination);beep.start();beep.stop(alertAudio.currentTime+.2);
+    }
     const text=updated?"#PK"+updated.id+" · "+(chat?"Pesan baru":orderStatus(updated)):supportChanged?"Pesan bantuan baru":dmChanged?"Pesan pribadi baru":"Daftar pesanan diperbarui";
     const panel=$("panel");
     if(!panel.open){note(text);return}

@@ -3,21 +3,23 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1"
-  /><link rel="icon" href="PasarKita-512.png" /><title>
+  /><link rel="icon" href="logo.svg" /><title>
     PasarKita — Belanja Lokal</title
-  ><link rel="stylesheet" href="style.css?v=2.6.0" />
+  ><link rel="stylesheet" href="style.css?v=3.0.0" />
+  <link rel="stylesheet" href="leaflet/leaflet.css" />
+  <link rel="stylesheet" href="rose.css?v=3.0.0" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/icon-192.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="PasarKita" />
-  <meta name="theme-color" content="#fff7d8" />
+  <meta name="theme-color" content="#fffaf3" />
   <body class="loading">
     <section id="welcome" aria-label="Selamat datang">
       <div class="welcomeCard">
         <div class="welcomeBrand">
           <img src="icon-192.png" alt="" /> PasarKita
         </div>
-        <img class="welcomeArt" src="hero.png" alt="" />
+        <img class="welcomeArt" src="rose-0.webp" alt="" />
         <div class="welcomeText">
           <h1>Selamat datang<br />di <span>PasarKita</span></h1>
           <p>Belanja, buka toko, atau bergabung sebagai kurir.</p>
@@ -30,12 +32,12 @@
     <main>
       <div id="sellerTools"></div>
       <div id="community"></div>
-      <div id="foodPortal"></div>
       <section id="hero">
         <div id="copy"></div>
-        <img src="hero.png" alt="Keranjang belanja" />
+        <img src="rose-0.webp" alt="Keranjang belanja" />
       </section>
-      <div class="row">
+      <div id="foodPortal"></div>
+      <div class="row" id="categoriesTitle">
         <h2>Kategori Pilihan</h2>
         <button class="link" data-view="cats">
           Lihat Semua <i data-lucide="chevron-right"></i>
@@ -44,16 +46,18 @@
       <div id="cats"></div>
       <div class="row" id="results"></div>
       <div id="grid"></div>
-      <footer>PasarKita v2.6.0 · Belanja lokal, jualan mudah.</footer>
+      <footer>PasarKita v3.0.0 · Belanja lokal, jualan mudah.</footer>
     </main>
     <nav id="mobile"></nav>
     <dialog id="panel"></dialog>
     <div id="toast"></div>
     <script src="lucide.min.js"></script>
-    <script src="wilayah.js?v=2.6.0"></script>
-    <script src="delivery.js?v=2.6.0"></script>
-    <script src="food.js?v=2.6.0"></script>
-    <script src="recipient.js?v=2.6.0"></script>
-    <script src="app.js?v=2.6.0"></script>
+    <script src="wilayah.js?v=3.0.0"></script>
+    <script src="delivery.js?v=3.0.0"></script>
+    <script src="food.js?v=3.0.0"></script>
+    <script src="recipient.js?v=3.0.0"></script>
+    <script src="leaflet/leaflet.js"></script>
+    <script src="dashboard.js?v=3.0.0"></script>
+    <script src="app.js?v=3.0.0"></script>
   </body>
 </html>

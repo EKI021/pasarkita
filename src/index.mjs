@@ -201,7 +201,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject claim delivered proof settle checkout chat cancel step review social"
+            "forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -254,7 +254,7 @@ async function beginActivation(profile, res) {
       }
       if (a && !auth && a !== "logout" && id === null)
         return res.status(401).json({ error: "Silakan masuk kembali" });
-      if(["cart","fav","address","quote","checkout"].includes(a)&&read().users[id]?.category==="seller")
+      if(["cart","fav","address","quote","checkout"].includes(a)&&["seller","courier"].includes(read().users[id]?.category))
         return res.status(403).json({error:"Gunakan akun pembeli untuk berbelanja."});
       if(a==="proof"){
         const order=read().orders.find(o=>o.id===b.id);

@@ -98,6 +98,15 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
       await call(0,{action:"approve",id});
     }
     await step(0,1); await step(0,2);
+    await call(2,{action:"availability",online:false});
+    assert.ok(!(await call(2)).orders.some(o=>o.offer));
+    await call(2,{action:"claim",id},400);
+    await call(1,{action:"availability",online:true},400);
+    await call(2,{action:"cart",id:0,delta:1},403);
+    await call(2,{action:"availability",online:true});
+    await call(3,{action:"availability",online:true});
+    await call(3,{action:"decline",id});
+    assert.ok(!(await call(3)).orders.some(o=>o.offer));
     const offer=(await call(2)).orders[0];
     assert.ok(offer.offer && !offer.recipient && !offer.destination && !offer.address && !offer.messages);
     await call(2,{action:"claim",id});
@@ -107,7 +116,9 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
     assert.equal((await call(1)).orders[0].messages[0].text,"Sudah tiba");
     await call(1,{action:"social",op:"message",peer:2,text:"Halo"});
     await step(0,3,400);
+    await call(2,{action:"arrive",id,n:3});
     await step(2,3); await step(2,4);
+    await call(2,{action:"arrive",id,n:5});
     await step(1,5,400);
     const handoff={action:"delivered",id,receivedBy:"Penerima paket",img};
     await call(1,handoff,400);

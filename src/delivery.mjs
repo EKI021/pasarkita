@@ -88,12 +88,41 @@ export function delivery({s,id,b,db,check,str,now}){
     if(food)u.foodCart={};
     else u.cart={};
   }
-  if(!["delivered","settle","pay","approve","reject","claim","step","chat","cancel","review"].includes(a))return;
+  if(a==="availability"||a==="driverSettings"){
+    check(u.category==="courier","Khusus kurir.");
+    if(a==="availability"){
+      check(typeof b.online==="boolean");
+      u.online=b.online;
+      if(b.online)u.declined=[];
+    }else{
+      for(const key of ["phone","plate","vehicle","region"]){
+        check(typeof b[key]==="string"&&b[key].length<=80);
+        u[key]=b[key].trim();
+      }
+      check(Number.isInteger(+b.radius)&&+b.radius>=0&&+b.radius<=200);
+      if(b.img){
+        check(typeof b.img==="string"&&b.img.length<400000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(b.img),"Pilih foto profil yang lebih kecil.");
+        const avatar=Buffer.from(b.img.split(",")[1],"base64");
+        check(imageType(avatar)==="image/jpeg","Foto tidak valid.");
+        db.prepare("INSERT OR REPLACE INTO images VALUES(?,?)").run(-id-1,avatar);
+        u.avatar="/photos/"+(-id-1)+"?v="+now();
+      }
+      u.radius=+b.radius;
+      u.sound=!!b.sound;
+    }
+    return;
+  }
+  if(!["arrive","decline","delivered","settle","pay","approve","reject","claim","step","chat","cancel","review"].includes(a))return;
   const o=orders.find(v=>v.id===b.id);
   check(o&&!o.cancel,"Pesanan tidak tersedia.");
   const n=o.times.length,buyer=id===o.buyer,seller=id===o.owner,courier=id===o.courier;
-  if(a==="claim"){
+  if(a==="decline"||a==="claim"){
+    check(u.online&&!u.declined?.includes(o.id),"Aktifkan status online untuk menerima tugas.");
     check(u.category==="courier"&&!buyer&&!seller&&[3,4].includes(n)&&o.courier==null,"Tugas sudah diambil atau tidak tersedia.");
+    if(a==="decline"){
+      u.declined=[...(u.declined||[]),o.id].slice(-200);
+      return;
+    }
     o.courier=id;
     o.claimedAt=now();
     return;
@@ -117,6 +146,12 @@ export function delivery({s,id,b,db,check,str,now}){
     check(n===1&&buyer&&(!o.payment||["waiting","cod"].includes(o.payment)),"Pesanan sudah diproses.");
     o.cancel=true;
     o.items.forEach(i=>products[i.id].stock+=i.qty);
+  }
+  if(a==="arrive"){
+    check(courier&&n===b.n&&[3,5].includes(n)&&!o.handoff);
+    const field=n===3?"atShop":"atDoor";
+    check(!o[field],"Kedatangan sudah dicatat.");
+    o[field]=now();
   }
   if(a==="delivered"){
     check(courier&&n===5&&!o.handoff,"Hanya kurir yang sedang mengantar dapat menyelesaikan pengiriman.");
@@ -159,8 +194,8 @@ export function visibleOrders(orders,id,users){
       const {target,reference,kitchenNote,...visible}=o;
       return [visible];
     }
-    if(users[id].category==="courier"&&[3,4].includes(o.times.length)&&!o.cancel&&o.courier==null)
-      return [{id:o.id,offer:true,food:!!o.food,method:o.method,shop:users[o.owner].shop,meters:o.meters,fee:o.fee}];
+    if(users[id].category==="courier"&&users[id].online&&!users[id].declined?.includes(o.id)&&[3,4].includes(o.times.length)&&!o.cancel&&o.courier==null)
+      return [{id:o.id,offer:true,area:o.pickup?.split(",").map(v=>Number(v).toFixed(2)).join(","),food:!!o.food,method:o.method,shop:users[o.owner].shop,meters:o.meters,fee:o.fee}];
     return [];
   });
 }

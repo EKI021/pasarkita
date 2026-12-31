@@ -102,7 +102,7 @@ exports.apply=({s,id,b,media,db,check,str,limit,supportEmail})=>{
   }
   const mine=x=>x.from===id||x.to===id;
   return {
-    people:users.map((u,i)=>valid(i)&&(id!==null||u.shop||posts.some(p=>p.author===i))?{name:u.name,shop:u.shop,category:u.category}:null),
+    people:users.map((u,i)=>valid(i)&&(id!==null||u.shop||posts.some(p=>p.author===i))?{name:u.name,shop:u.shop,category:u.category,avatar:u.avatar}:null),
     posts,threads:Object.fromEntries(Object.entries(threads).map(([key,t])=>[key,{...t,likes:t.likes.length,liked:t.likes.includes(id)}])),
     agent,support:support.filter(m=>agent||m.customer===id),
     friends:friends.filter(mine),messages:messages.filter(mine)
