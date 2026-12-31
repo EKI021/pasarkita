@@ -1,3 +1,4 @@
+import {sandbox,hosted,lookup,settleInvoice,refund} from "./finance.mjs";
 import {factor,initOps,restricted,report,operate,overview} from "./ops.mjs";
 import {wallet,reserve,sendTransfer,reconcile} from "./payout.mjs";
 import {snapshot,media as cloudMedia} from "./cloud.mjs";
@@ -84,7 +85,30 @@ export class Market extends DurableObject {
       }
       db.prepare("UPDATE market SET data=? WHERE id=1").run(JSON.stringify(state));
     });
-    if(db.prepare("SELECT uid FROM partner_files LIMIT 1").get())await this.ctx.storage.setAlarm(now()+3600000);
+    const readState=()=>JSON.parse(db.prepare("SELECT data FROM market WHERE id=1").get().data);
+    const saveState=s=>db.prepare("UPDATE market SET data=? WHERE id=1").run(JSON.stringify(s));
+    const waiting=s=>s.orders.filter(o=>o.invoice&&o.payment==="pending"&&!o.cancel);
+    const state=readState(),pending=waiting(state);
+    if(sandbox(this.config43)&&pending.length){
+      await this.ctx.storage.setAlarm(now()+15000);
+      const latest=readState();
+      const jobs=waiting(latest).filter(o=>o.invoice.next<=now()).sort((a,b)=>a.invoice.next-b.invoice.next).slice(0,5);
+      if(!jobs.length)return;
+      const copies=structuredClone(jobs);
+      for(const o of jobs){o.invoice.started=true;o.invoice.next=now()+30000}
+      saveState(latest);
+      const results=await Promise.all(copies.map(o=>lookup(o,this.config43).catch(()=>null)));
+      this.ctx.storage.transactionSync(()=>{
+        const fresh=readState();
+        copies.forEach((job,i)=>{
+          const o=fresh.orders.find(x=>x.invoice?.ref===job.invoice.ref);
+          if(!o)return;
+          const label=settleInvoice(fresh,o,results[i],now());
+          if(label)for(const uid of [o.buyer,o.owner])db.prepare("INSERT INTO notices(audience,label,view,ref,time) VALUES(?,?,?,?,?)").run("u"+uid,label+" #"+o.id,"track",o.id,now());
+        });
+        saveState(fresh);
+      });
+    }else if(db.prepare("SELECT uid FROM partner_files LIMIT 1").get())await this.ctx.storage.setAlarm(now()+3600000);
   }
 
   async fetch(request) {
@@ -233,7 +257,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "withdraw refreshTransfer report developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
+            "askRefund withdraw refreshTransfer report developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -261,7 +285,7 @@ async function beginActivation(profile, res) {
         if(uid>=0&&allowed){
           const secret=crypto.randomBytes(32).toString("hex");
           db.prepare("INSERT OR REPLACE INTO resets VALUES(?,?,?)").run(uid,sha(secret),now()+900000);
-          const text="Buka tautan ini untuk mengatur ulang kata sandi PasarKita. Berlaku 15 menit dan hanya sekali pakai.\n\n"+this.resetOrigin+"/#reset="+secret+"\n\nJangan bagikan tautan ini. Abaikan jika Anda tidak meminta perubahan.";
+          const text="Buka tautan ini untuk mengatur ulang kata sandi PasarKita. Berlaku 15 menit dan hanya sekali pakai.\n\n"+(this.config43.FINANCE_MODE==="sandbox"?url.origin:this.resetOrigin)+"/#reset="+secret+"\n\nJangan bagikan tautan ini. Abaikan jika Anda tidak meminta perubahan.";
           ctx.waitUntil(this.resetMail(mail,address,text,true).catch(()=>console.warn("Pengiriman email reset gagal")));
         }
         return res.json({sent:true});
@@ -430,6 +454,11 @@ async function beginActivation(profile, res) {
         check(current()===id);
       }
       const env=this.config43;
+      if(a==="checkout"&&sandbox(env)&&hosted(b.method)){
+        check(limit("invoice:"+id,4),"Tunggu sebelum membuat tagihan lagi.");
+        await ctx.storage.setAlarm(now()+1000);
+        check(current()===id);
+      }
       if(a==="developer"){
         const actor=read().users[id];
         check(this.policy.admin(actor,id)&&this.policy.valid(b.secret),"Akses developer ditolak.");
@@ -463,7 +492,7 @@ async function beginActivation(profile, res) {
         const save=state=>db.prepare("UPDATE market SET data=? WHERE id=1").run(JSON.stringify(state));
         ctx.storage.transactionSync(()=>{
           const state=read(),actor=state.users[id];
-          check(actor?.category==="courier"&&!restricted(actor));
+          check(["courier","seller","food"].includes(actor?.category)&&!restricted(actor));
           if(a==="withdraw"){
             job=reserve(state,id,b,env,check);save(state);
           }else{
@@ -538,6 +567,14 @@ async function beginActivation(profile, res) {
       if (a === "logout") id = null;
       u = users[id] || user("Masuk");
       check(!restricted(u),"Akun dibatasi. Hubungi pengelola.");
+      if(a==="askRefund"||a==="developer"&&["confirmRefund","denyRefund"].includes(b.op)){
+        const o=s.orders.find(x=>x.id===(a==="developer"?b.target:b.id));
+        check(sandbox(env)&&o,"Hanya tersedia dalam pengujian.");
+        refund(s,o,a==="developer"?b.op:a,id,check,b.refundRef);
+        db.prepare("INSERT INTO review_log(actor,subject,event,at) VALUES(?,?,?,?)").run(id,o.buyer,(a==="developer"?b.op:a)+" #"+o.id,now());
+        for(const uid of [o.buyer,o.owner])db.prepare("INSERT INTO notices(audience,label,view,ref,time) VALUES(?,?,?,?,?)").run("u"+uid,"Refund uji #"+o.id+" · "+o.payment,"track",o.id,now());
+        if(a==="developer"){db.prepare("UPDATE market SET data=? WHERE id=1").run(JSON.stringify(s));quote={saved:true};return}
+      }
       if(a==="report")report(db,s,id,b,check,str);
       if(a==="developer"&&["ban","suspend","restore","fund","hide","release","resolve"].includes(b.op)){
         quote=operate(db,s,b,check,(target,event)=>db.prepare("INSERT INTO review_log(actor,subject,event,at) VALUES(?,?,?,?)").run(id,target,event,now()),this.policy);
@@ -675,7 +712,7 @@ async function beginActivation(profile, res) {
         } else p.stock = +b.stock;
       }
       const oldBank=u.bank;
-      quote=delivery({s,id,b,db,check,str,now});
+      quote=delivery({s,id,b,db,check,str,now,testPay:sandbox(env)});
       if(quote)return;
       if(a==="dispatch"&&oldBank!==u.bank&&u.review){
         check(u.review!=="pending","Tunggu keputusan verifikasi sebelum mengubah rekening.");
@@ -716,7 +753,7 @@ async function beginActivation(profile, res) {
         profile.fav=profile.fav.filter(available);
       }
       if(this.policy.admin(u,id))profile.developer=true;
-      if(u.category==="courier")profile.wallet=wallet(s,id,env);
+      if(["seller","food","courier"].includes(u.category))profile.wallet=wallet(s,id,env);
       if(partner(u))profile.reviewReady=this.policy.ready;
       const serviceTime=now();
       if(u.category==="food")profile.accepting=accepting(u,serviceTime);
@@ -725,7 +762,7 @@ async function beginActivation(profile, res) {
         u: profile,
         notices:id===null?[]:db.prepare("SELECT seq,label,view,ref,time FROM notices WHERE audience IN (?,?) ORDER BY seq DESC LIMIT 50").all("u"+id,u.category||"buyer"),
         community,canIncreaseStock: true,
-        providers:{...providers,places:!!this.placesKey},
+        providers:{...providers,testPay:sandbox(env),places:!!this.placesKey},
         products: products.map((p) => p.deleted||p.owner!==id&&(p.hidden||blocked(users[p.owner])) ? {id:p.id,deleted:true,stock:0} : ({ ...p, ...(p.owner===id&&active?.has(p.id)?{blockingOrder:active.get(p.id)}:{}), shop: users[p.owner].shop, pickupReady: !!users[p.owner].pickup, ...(p.food ? {open:accepting(users[p.owner],serviceTime)} : {}) })),
         orders: visibleOrders(orders,id,users),
       });
@@ -742,7 +779,7 @@ export default {
   fetch(request, env) {
     const { pathname } = new URL(request.url);
     if (pathname === "/api" || pathname.startsWith("/photos/") || pathname.startsWith("/moments/"))
-      return env.MARKET.get(env.MARKET.idFromName("utama"), { locationHint: "apac" }).fetch(request);
+      return env.MARKET.get(env.MARKET.idFromName(env.FINANCE_MODE==="sandbox"?"uji-finance-44":"utama"), { locationHint: "apac" }).fetch(request);
     return env.ASSETS.fetch(request);
   },
 };

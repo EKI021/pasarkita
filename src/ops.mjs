@@ -1,3 +1,4 @@
+import {summary} from "./finance.mjs";
 import {TOTP} from "otpauth";
 import crypto from "node:crypto";
 
@@ -39,7 +40,7 @@ export function overview(db,s,b){
     rows.forEach((x,target)=>{if(!x.deleted)items.push({kind,target,src:x.hidden?"":kind==="product"?"/photos/"+target:"/moments/"+x.key,video:!!x.video,label:x.name||x.caption,owner:x.owner??x.author,hidden:!!x.hidden})});
   }
   const page=Number.isSafeInteger(b.contentPage)&&b.contentPage>=0?b.contentPage:0;
-  return {...metrics(s),items:items.reverse().slice(page*15,page*15+15),itemCount:items.length,
+  return {...metrics(s),finance:summary(s),refunds:s.orders.filter(o=>o.payment==="refundPending").map(o=>({id:o.id,amount:o.total,invoice:o.invoice.id})),issues:s.orders.filter(o=>o.invoice?.issue).map(o=>o.invoice.ref),items:items.reverse().slice(page*15,page*15+15),itemCount:items.length,
     reports:db.prepare("SELECT * FROM reports WHERE resolution IS NULL ORDER BY id LIMIT 30").all(),
     transactions:s.orders.slice(0,30).map(o=>({id:o.id,total:o.total,method:o.method,status:o.cancel?"Batal":o.times.length===6?"Selesai":"Berjalan",payment:o.payment})),
     funds:s.orders.filter(fundable).slice(0,40).map(o=>({id:o.id,fee:o.fee,courier:o.courier})),

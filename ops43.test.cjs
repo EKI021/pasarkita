@@ -1,7 +1,7 @@
 const test=require("node:test"),assert=require("node:assert/strict");
 const {DatabaseSync}=require("node:sqlite");
 const {TOTP}=require("otpauth");
-const env={DEVELOPER_TOTP:"B".repeat(32),PAYOUT_ENABLED:"yes",XENDIT_KEY:"test-only"};
+const env={DEVELOPER_TOTP:"B".repeat(32),PAYOUT_ENABLED:"yes",FINANCE_MODE:"sandbox",XENDIT_KEY:"xnd_development_test-only"};
 const check=(ok,msg)=>assert.ok(ok,msg);
 test("TOTP wajib, terikat sesi dan tidak dapat dipakai ulang",async()=>{
   const {initOps,factor}=await import("./src/ops.mjs");

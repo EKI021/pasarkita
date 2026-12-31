@@ -22,7 +22,8 @@ export function receiver(b,check,str,required=true){
   const destination=required||b.destination?point(b.destination,check):"";
   return {recipient:str(b.recipient,80),address:str(b.address,240),destination};
 }
-export function delivery({s,id,b,db,check,str,now}){
+import {hosted,prepareInvoice} from "./finance.mjs";
+export function delivery({s,id,b,db,check,str,now,testPay=false}){
   const {users,products,orders}=s,u=users[id],a=b.action;
   if(a==="pickup"||a==="dispatch"){
     check(merchant(u)&&u.shop,"Buka toko terlebih dahulu.");
@@ -65,8 +66,8 @@ export function delivery({s,id,b,db,check,str,now}){
       check(!blocked(seller),"Mitra belum disetujui.");check(!p.hidden&&!p.deleted,"Produk tidak tersedia.");if(food)check(accepting(seller,now()),"Restoran sedang tutup. Silakan coba lagi nanti.");
       check(seller.pickup,seller.shop+" belum menyimpan titik jemput. Minta penjual membuka Toko Saya → Titik jemput toko, lalu hitung ulang ongkir.");
       check(p.stock>=qty,"Stok berubah. Periksa keranjang.");
-      check(["COD","QRIS","Transfer"].includes(b.method),"Pilih metode pembayaran.");
-      const target=b.method==="QRIS"?seller.qris:b.method==="Transfer"?seller.bank:"COD";
+      check(["COD","QRIS","Transfer"].includes(b.method)||testPay&&hosted(b.method),"Pilih metode pembayaran.");
+      const target=hosted(b.method)?"Xendit":b.method==="QRIS"?seller.qris:b.method==="Transfer"?seller.bank:"COD";
       check(target,"Metode belum tersedia di "+seller.shop+". Pilih COD atau hubungi toko.");
       if(!groups.has(p.owner))groups.set(p.owner,{owner:p.owner,shop:seller.shop,pickup:seller.pickup,pickupAddress:seller.pickupAddress||"",
         destination,address,recipient,method:b.method,target,...fare(seller.pickup,destination),total:0,items:[]});
@@ -89,6 +90,7 @@ export function delivery({s,id,b,db,check,str,now}){
     for(const row of rows){
       for(const item of row.items)products[item.id].stock-=item.qty;
       orders.unshift({...row,id:1001+orders.length,buyer:id,payment:b.method==="COD"?"cod":"waiting",times:[now()],messages:[]});
+      if(hosted(b.method))prepareInvoice(orders[0],now());
     }
     Object.assign(u,{recipient,address,destination});
     if(food)u.foodCart={};
@@ -195,6 +197,11 @@ export function delivery({s,id,b,db,check,str,now}){
 export function visibleOrders(orders,id,users){
   if(id==null)return [];
   return orders.flatMap(o=>{
+    if(o.invoice&&[o.owner,o.buyer,o.courier].includes(id)){
+      const {invoice,refundRef,...safe}=o;
+      if(o.courier===id){delete safe.target;delete safe.reference;delete safe.kitchenNote}
+      return [{...safe,invoice:{expires:invoice.expires,issue:invoice.issue,url:id===o.buyer?invoice.url:undefined}}];
+    }
     if(o.buyer===id||o.owner===id)return [o];
     if(o.courier===id){
       const {target,reference,kitchenNote,...visible}=o;

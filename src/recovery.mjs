@@ -31,5 +31,5 @@ export class Market extends DurableObject {
   }
 }
 export default {fetch(request,env){
-  return env.MARKET.get(env.MARKET.idFromName("utama")).fetch(request);
+  return env.MARKET.get(env.MARKET.idFromName(env.FINANCE_MODE==="sandbox"?"uji-finance-44":"utama")).fetch(request);
 }};

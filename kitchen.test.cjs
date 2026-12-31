@@ -129,7 +129,7 @@ test("Empat peran melalui OTP dan transaksi PasarFood", async t => {
   await call("courier",{action:"settle",id:9999},400);
   const withdraw={action:"withdraw",amount:12000,account:"99999999"};
   await call("courier",withdraw,400);
-  market.config43.PAYOUT_ENABLED="yes";market.config43.XENDIT_KEY="test";
+  market.config43.PAYOUT_ENABLED="yes";market.config43.FINANCE_MODE="sandbox";market.config43.XENDIT_KEY="xnd_development_test";
   let requests=0;
   t.mock.method(globalThis,"fetch",async(url,opts)=>{
     requests++;const body=JSON.parse(opts.body);
@@ -139,6 +139,24 @@ test("Empat peran melalui OTP dan transaksi PasarFood", async t => {
   const result=await call("courier",withdraw);
   assert.equal(result.u.wallet.history[0].status,"SUCCEEDED");
   await call("courier",withdraw,400);assert.equal(requests,1);
+  market.ctx.storage.setAlarm=async()=>{};
+  await call("buyer",{action:"cart",id:0,delta:1});
+  const testOrder={...order,method:"QRIS Xendit"};
+  const draft=await call("buyer",testOrder);
+  const invoice=(await call("buyer",{...testOrder,action:"checkout",signature:draft.signature})).orders[0];
+  await call("buyer",{action:"pay",id:invoice.id,reference:"manual"},400);
+  await call("food",{action:"step",id:invoice.id,n:1,prep:15},400);
+  globalThis.fetch.mock.mockImplementation(async(url,opts)=>{
+    const body=JSON.parse(opts.body);
+    return Response.json({...body,id:"invoice-1",status:"PAID",paid_amount:body.amount});
+  });
+  await market.alarm();
+  assert.equal((await call("buyer")).orders[0].payment,"paid");
+  await call("food",{action:"askRefund",id:invoice.id},400);
+  await call("buyer",{action:"askRefund",id:invoice.id});
+  await call("food",{action:"step",id:invoice.id,n:1,prep:15},400);
+  assert.equal((await call("buyer",admin)).finance.refundPending,invoice.total);
+  await call("buyer",{...admin,op:"confirmRefund",target:invoice.id,refundRef:"refund-123"},400);
 });
 test("Batas waktu dapur lintas hari dan zona",async()=>{
   const {accepting,schedule}=await import("./src/kitchen.mjs");

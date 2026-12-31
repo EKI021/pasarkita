@@ -129,13 +129,15 @@ function checkoutDetails(){
     "<p><b>"+esc(checkoutDraft.recipient)+"</b><br>"+esc(checkoutDraft.address)+"</p>"+rows.map(r=>'<section class="deliveryCard"><b>'+esc(r.shop)+'</b><small>'+distanceLabel(r.meters)+'</small>'+
       '<div>Produk · '+rp(r.total-r.fee)+'</div><div>Ongkir · '+rp(r.fee)+'</div><strong>'+rp(r.total)+'</strong></section>').join("")+
     '<div class="box">Total '+esc(checkoutDraft.method)+' · <b>'+rp(rows.reduce((v,r)=>v+r.total,0))+'</b></div>'+
-    (checkoutDraft.method==="COD"?"Bayar ke kurir saat diterima.":"Bayar per toko melalui detail pesanan setelah dibuat. Penjual memeriksa pembayaran secara manual.")+
+    (checkoutDraft.method==="COD"?"Bayar ke kurir saat diterima.":checkoutDraft.method.endsWith("Xendit")?"Simulasi Xendit per toko. Buka detail pesanan untuk membayar.":"Bayar per toko melalui detail pesanan setelah dibuat. Penjual memeriksa pembayaran secara manual.")+
     B("Buat pesanan",placeOrder,"primary")+go("Ubah tujuan atau pembayaran",checkoutDraft.basket==="food"?"foodCheckout":"checkout");
 }
 function orderStatus(o){
   if(o.offer)return "Tersedia untuk dijemput";
   if(o.cancel)return "Dibatalkan";
   if(o.handoff&&o.times.length===5)return "Selesai diantar · Menunggu konfirmasi pembeli";
+  if(o.payment==="pending")return "Menunggu pembayaran uji";
+  if(o.payment==="refundPending")return "Pengembalian dana ditinjau";
   if(o.payment==="waiting")return "Menunggu pembayaran";
   if(o.payment==="checking")return "Periksa pembayaran";
   if(o.food&&o.times.length===2)return "Sedang dimasak";
@@ -169,6 +171,14 @@ function orderList(subset){
        '<div class="box">'+(u.category==="courier"?"Belum ada permintaan jemput.":"Belum ada pesanan.")+'</div>';
 }
 function paymentUI(o){
+  if(o.invoice){
+    if(o.cancel)return o.payment==="refunded"?"Pengembalian dana uji tercatat.":o.payment==="rejected"?"Penerbitan tagihan ditolak. Stok dikembalikan.":"Tagihan uji kedaluwarsa.";
+    if(o.payment==="refundPending")return "Permintaan pengembalian dana sedang diperiksa.";
+    if(o.payment==="paid")return "<p>Pembayaran uji terverifikasi</p>"+(o.buyer===id&&o.times.length===1?B("Ajukan pengembalian dana",()=>{if(confirm("Hentikan pemrosesan dan ajukan refund?"))api("askRefund",{id:o.id},"track",o.id)},"link"):"");
+    return '<section class="deliveryCard"><b>Tagihan uji · '+rp(o.total)+'</b><small>Batas bayar '+when(o.invoice.expires)+'</small>'+
+      (o.invoice.issue?"Sedang mencocokkan tagihan. Jangan bayar ulang.":o.invoice.url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(o.invoice.url)+'">Buka pembayaran uji Xendit ↗</a>':"Menunggu pembayaran atau penerbitan tagihan.")+
+      B("Perbarui status",()=>api(undefined,{},"track",o.id),"primary")+"</section>";
+  }
   if(o.cancel)return "";
   if(o.payment==="waiting"){
     if(id!==o.buyer)return "<p>Tunggu pembeli mengirim referensi pembayaran.</p>";

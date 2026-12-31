@@ -1,0 +1,11 @@
+{
+  "name": "pasarkita-finance-test",
+  "vars": {"FINANCE_MODE":"sandbox","PAYOUT_ENABLED":"yes"},
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "durable_objects": { "bindings": [{ "name": "MARKET", "class_name": "Market" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Market"] }],
+  "observability": { "enabled": true }
+}

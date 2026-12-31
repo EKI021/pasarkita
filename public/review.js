@@ -47,6 +47,11 @@ function bindDeveloper(){
     const error=$("error");error.textContent="";
     try{
       const fields=Object.fromEntries(new FormData(f));
+      if(op==="confirmRefund"){
+        fields.refundRef=prompt("Hanya setelah refund uji terkonfirmasi di penyedia. Masukkan ID refund eksternal.");
+        if(!fields.refundRef)return;
+      }
+      if(op==="denyRefund"&&!confirm("Tolak refund dan lanjutkan pesanan?"))return;
       if(op==="reconcile"){
         fields.ref=revision;
         fields.provider=prompt("ID payout Xendit untuk "+revision);
