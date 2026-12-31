@@ -199,7 +199,7 @@ function trackInfo(o){
     paymentUI(o)+settlement(o)+(o.cancel?"":members.map(([i,label])=>B("Chat "+label+" · "+nick(i),()=>show("dm",i),"link")).join(" "));
 }
 async function refreshOrders(){
-  if(polling||id==null||document.hidden||!network)return;
+  if(polling||id==null||!network)return;
   const revision=orderRevision;
   polling=true;
   try{
@@ -210,28 +210,22 @@ async function refreshOrders(){
     const changed=JSON.stringify(d.orders)!==JSON.stringify(orders);
     const dmChanged=JSON.stringify(d.community.messages)!==JSON.stringify(network.messages);
     const supportChanged=JSON.stringify(d.community.support)!==JSON.stringify(network.support);
-    const shiftChanged=u.category==="courier"&&d.u.online!==u.online;
-    if(!changed&&!dmChanged&&!supportChanged&&!shiftChanged)return;
-    if(shiftChanged)u.online=d.u.online;
-    const updated=d.orders.find(x=>JSON.stringify(x)!==JSON.stringify(orders.find(y=>y.id===x.id)));
-    const chat=updated?.messages?.length>(orders.find(o=>o.id===updated.id)?.messages?.length||0);
-    orders=d.orders;network=d.community;products=d.products;
+    const text=receiveNotices(d);
+    const catalogChanged=JSON.stringify(d.products)!==JSON.stringify(products)||
+      JSON.stringify(d.community.people)!==JSON.stringify(network.people);
+    if(!text&&!changed&&!dmChanged&&!supportChanged&&!catalogChanged&&u.online===d.u.online&&u.sound===d.u.sound)return;
+    u=d.u;orders=d.orders;network=d.community;products=d.products;
     render();
-    if(updated?.offer&&u.sound&&alertAudio&&offers().some(o=>o.id===updated.id)){
-      const beep=alertAudio.createOscillator(),gain=alertAudio.createGain();
-      gain.gain.value=.06;beep.frequency.value=680;
-      beep.connect(gain).connect(alertAudio.destination);beep.start();beep.stop(alertAudio.currentTime+.2);
-    }
-    const text=updated?"#PK"+updated.id+" · "+(chat?"Pesan baru":orderStatus(updated)):supportChanged?"Pesan bantuan baru":dmChanged?"Pesan pribadi baru":"Daftar pesanan diperbarui";
     const panel=$("panel");
-    if(!panel.open){note(text);return}
-    if(["orders","track","alerts","dm","seller","orderChat","inbox","support"].includes(view)&&!panel.querySelector("input:focus,textarea:focus,details.reviews[open],#proofBox img")&&
+    if(!panel.open){if(text)note(text);return}
+    if(view==="directory")listShops();
+    if(["cart","foodCart","detail","fav","profile","food","orders","track","alerts","dm","seller","orderChat","inbox","support"].includes(view)&&!panel.querySelector("input:focus,textarea:focus,details.reviews[open],#proofBox img")&&
        ![...panel.querySelectorAll("input,textarea")].some(x=>x.type!=="hidden"&&x.value)){
       const scroll=panel.scrollTop;
       show(view,key);
       if(view!=="dm")panel.scrollTop=scroll;
     }
-    if($("orderNotice"))$("orderNotice").textContent=text;
+    if(text&&$("orderNotice"))$("orderNotice").textContent=text;
   }catch{}finally{polling=false}
 }
 function mapPreview(pos,label){

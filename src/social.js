@@ -78,7 +78,7 @@ exports.apply=({s,id,b,media,db,check,str,limit,supportEmail})=>{
     }else{
       check(typeof target==="string" && /^(product|post):\d+$/.test(target));
       const n=Number(target.split(":")[1]), product=target.startsWith("product:");
-      check(product?products[n]:posts[n]&&!posts[n].deleted);
+      check(product?products[n]&&!products[n].deleted:posts[n]&&!posts[n].deleted);
       const thread=threads[target]??={likes:[],comments:[],ratings:[]};
       const {likes,comments,ratings}=thread;
       if(op==="like"){

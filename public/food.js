@@ -3,14 +3,14 @@ function foodCount(){
   return Object.values(u.foodCart||{}).reduce((a,b)=>a+b,0);
 }
 function foodHome(){
-  const stores=new Set(products.filter(p=>p.food&&p.open&&p.stock).map(p=>p.owner));
+  const stores=new Set(products.filter(p=>!p.deleted&&p.food&&p.open&&p.stock).map(p=>p.owner));
   return B('<span class="foodIcon">'+I("utensils")+'</span><span><strong>Pasar <em>Food</em></strong><small>'+
     (stores.size?stores.size+" restoran siap menerima pesanan":"Jelajahi menu siap antar")+'</small></span>'+I("arrow-right"),()=>api(undefined,{},"food"),"foodEntry");
 }
 function kitchenTools(){
   if(!u.shop)return go("Buka toko untuk mulai menjual","seller","primary");
   return '<section class="kitchen"><strong>Pasar Food</strong><p>'+
-    (!u.pickup?"Simpan lokasi jemput dan metode pembayaran terlebih dahulu.":u.foodOpen?"Restoran buka · "+products.filter(p=>p.food&&p.owner===id).length+" menu":"Aktifkan layanan makanan untuk toko ini.")+'</p>'+
+    (!u.pickup?"Simpan lokasi jemput dan metode pembayaran terlebih dahulu.":u.foodOpen?"Restoran buka · "+products.filter(p=>!p.deleted&&p.food&&p.owner===id).length+" menu":"Aktifkan layanan makanan untuk toko ini.")+'</p>'+
     (!u.pickup?go("Atur titik jemput","dispatch","primary"):
     (u.foodOpen?go("+ Tambah menu","newDish","primary"):"")+
     B(u.foodOpen?"Tutup sementara":u.foodOpen===false?"Buka kembali":"Aktifkan Pasar Food",()=>api("kitchen",{open:!u.foodOpen},"seller"),"link"))+'</section>';
@@ -25,7 +25,7 @@ function menuEditor(){
     '<label>Deskripsi dan bahan<textarea required name="desc" maxlength="800"></textarea></label>',"Terbitkan menu","seller");
 }
 function foodScreen(owner){
-  const list=products.filter(p=>p.food&&(owner===undefined||p.owner===owner));
+  const list=products.filter(p=>!p.deleted&&p.food&&(owner===undefined||p.owner===owner));
   const stores=[...new Set(list.map(p=>p.owner))];
   let html='<div class="foodHead"><div>'+I("utensils")+'<h3>'+(owner===undefined?"Mau makan apa?":esc(list[0]?.shop||"Restoran"))+'</h3></div>'+
     '<small>Pesan dari satu restoran untuk setiap pengantaran.</small></div>'+
@@ -44,7 +44,7 @@ function foodScreen(owner){
         '</small><small>Mulai '+rp(Math.min(...(ready.length?ready:dishes).map(p=>p.price)))+'</small></span>'+I("chevron-right"),()=>show("food",i),"foodTile");
     }else for(const p of dishes){
       html+='<div data-kind="'+esc(p.food)+'">'+B('<img alt="" src="'+p.img+'"><span><strong>'+esc(p.name)+'</strong><small>'+esc(p.food)+' · '+p.prep+
-        ' menit</small><small>'+(!p.open?"Tutup":p.stock?p.stock+" porsi":"Habis")+'</small><b>'+rp(p.price)+'</b></span>'+I("chevron-right"),()=>show("detail",p.id),"foodTile")+'</div>';
+        ' menit</small><small>'+(!p.open?"Tutup":p.stock?p.stock+" porsi":"Habis")+'</small><b>'+priceLabel(p)+'</b></span>'+I("chevron-right"),()=>show("detail",p.id),"foodTile")+'</div>';
     }
   }
   return html+(foodCount()?go("Keranjang Food · "+foodCount()+" porsi","foodCart","primary foodBag"):"");

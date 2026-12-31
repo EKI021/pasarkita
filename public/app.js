@@ -201,6 +201,7 @@ async function api(action, data = {}, dest, k) {
     }
     ({ u, id, products, orders, providers } = d);
     network=d.community;
+    receiveNotices(d);
     providers.canIncreaseStock = d.canIncreaseStock;
     if (id !== null || action === "logout") {
       activation = null;
@@ -269,7 +270,7 @@ function render() {
   navigation(seller);
   selectTab($("panel").open?view:"home");
   document.body.classList.toggle("sellerMode",seller);
-  el("foodPortal",seller?"":foodHome());
+  el("foodPortal",seller?"":(u.category==="buyer"?go(I("store")+" Semua toko · Cari terdekat hingga 20 km "+I("arrow-right"),"directory","shopLaunch"):"")+foodHome());
   el("community", id!==null && network ? navSocial() : go(I("users")+" Ruang Pasar","feed","link"));
   const driver=u.category==="courier";
   document.body.classList.toggle("driverMode",driver);
@@ -277,7 +278,7 @@ function render() {
   if(seller||driver){
     el("head",'<div class="bar"><button id="logo" data-view="home"><img alt="" width="36" src="logo.svg">PasarKita</button>'+
       '<span class="roleLabel">'+(seller?"Penjual":"Kurir")+'</span><div class="push"></div>'+inboxButton+
-      go(I("bell")+(orders.some(o=>o.offer||(!o.cancel&&o.times.length<6))?'<span class="badge">!</span>':""),"alerts")+
+      '<button aria-label="Notifikasi" data-view="alerts">'+I("bell")+bellCount()+'</button>'+
       go((u.avatar?'<img class="courierFace" alt="" src="'+esc(u.avatar)+'">':I("user"))+" Akun","account","avatar")+'</div>');
     if(driver)driverDashboard();else sellerDashboard();
     el("grid","");
@@ -290,13 +291,13 @@ function render() {
     "head",
     `<div class=bar><button id=logo data-view="home"><img alt="" width=36 style="border-radius:10px" src="logo.svg">PasarKita</button>
 <form class=search><input name=q type=search placeholder="Cari produk, kategori, atau toko..." value="${esc(filter)}"><button aria-label=Cari>${I("search")}</button></form>
-${inboxButton}<button aria-label=Favorit data-view="fav">${I("heart")}</button><button aria-label=Notifikasi data-view="alerts">${I("bell")}${orders.some((o) => o.offer || (!o.cancel && o.times.length < 6)) ? "<span class=badge>!</span>" : ""}</button><button aria-label=Keranjang data-view="cart">${I("shopping-cart")}${count ? "<span class=badge>" + count + "</span>" : ""}</button>
+${inboxButton}<button aria-label=Favorit data-view="fav">${I("heart")}</button><button aria-label=Notifikasi data-view="alerts">${I("bell")}${bellCount()}</button><button aria-label=Keranjang data-view="cart">${I("shopping-cart")}${count ? "<span class=badge>" + count + "</span>" : ""}</button>
 ${id === null ? go("Masuk", "login", "primary") : go("<b>" + esc(u.name.slice(0, 1).toUpperCase()) + "</b><span>" + esc(u.name.split(" ")[0].slice(0, 12)) + "</span>" + I("chevron-down"), "account", "avatar")}</div>
 <div class="flex sub">${go(I("map-pin") + "Kirim ke <b>" + esc(u.address.slice(0, 22) || "Pilih alamat") + "</b>" + I("chevron-down"), "address")}${go(I("package") + "Pesanan Saya", "orders", "push")}</div>`,
   );
   let list = products.filter(
     (p) =>
-      !p.food && (cat === -2 ? p.off : cat < 0 || p.cat === cat) &&
+      !p.deleted && !p.food && (cat === -2 ? p.off : cat < 0 || p.cat === cat) &&
       [p.name, p.shop, cats[p.cat]]
         .join(" ")
         .toLowerCase()
@@ -325,7 +326,7 @@ ${id === null ? go("Masuk", "login", "primary") : go("<b>" + esc(u.name.slice(0,
     list
       .map(
         (p) =>
-          `<article class=card tabindex=0 data-detail="${p.id}"><img class=photo src="${p.img}" alt="${esc(p.name)}">${p.off ? "<span class=discount>-" + p.off + "%</span>" : ""}<button aria-label=Favorit class="heart ${u.fav.includes(p.id) ? "liked" : ""}" data-fav="${p.id}">${I("heart")}</button><div class=info>${esc(p.name)}<div class=price>${rp(p.price)}</div>${p.off ? "<del>" + rp(Math.round(p.price / (1 - p.off / 100))) + "</del><br>" : ""}<small>${esc(p.shop)} · Stok ${p.stock}</small>${cardSummary(p.id)}</div></article>`,
+          `<article class=card tabindex=0 data-detail="${p.id}"><img class=photo src="${p.img}" alt="${esc(p.name)}">${p.off ? "<span class=discount>-" + p.off + "%</span>" : ""}<button aria-label=Favorit class="heart ${u.fav.includes(p.id) ? "liked" : ""}" data-fav="${p.id}">${I("heart")}</button><div class=info>${esc(p.name)}<div class=price>${rp(p.price)}</div>${p.off ? "<del>" + rp(p.basePrice||p.price) + "</del><br>" : ""}<small>${esc(p.shop)} · Stok ${p.stock}</small>${cardSummary(p.id)}</div></article>`,
       )
       .join("") || '<div class="box blank">Belum ada produk di sini.</div>',
   );
@@ -383,6 +384,7 @@ async function submitForm(e, a, d, k) {
     data.token=resetToken;
   }
   if(a==="driverSettings")data.sound=!!data.sound;
+  if(a==="discount")data.off=Number(data.off);
   if(a==="review")data.stars=Number(data.stars);
   if((a==="dispatch"||a==="delivered"||a==="driverSettings")&&!data.img?.size)delete data.img;
   if(a==="dispatch"&&data.img&&data.removeQR)return el("error","Batalkan pilihan Hapus QRIS untuk mengganti gambar.");
@@ -478,10 +480,16 @@ function show(v, k) {
     case "newDish":
       if(!u.foodOpen)return show("seller");
       t="Tambah menu";s=menuEditor();break;
+    case "directory":
+      t="Daftar toko";s=shopDirectory();break;
+    case "discount":
+      if(!p||p.deleted||p.owner!==id)return show("seller");
+      t="Atur diskon";s=discountForm(p);break;
     case "detail":
+      if(!p||p.deleted){t="Produk tidak tersedia";s="Produk sudah dihapus oleh toko.";break}
       t = p.food?"Detail menu":"Detail Produk";
       s =
-        `<img class=detail src="${p.img}"><h3>${esc(p.name)}</h3><div class=price>${rp(p.price)}</div><p>${esc(p.shop)} · ${p.food?esc(p.food)+" · "+p.prep+" menit":cats[p.cat]} · Stok ${p.stock}</p><p>${esc(p.desc || "")}</p>` +
+        `<img class=detail src="${p.img}"><h3>${esc(p.name)}</h3><div class=price>${priceLabel(p)}</div><p>${esc(p.shop)} · ${p.food?esc(p.food)+" · "+p.prep+" menit":cats[p.cat]} · Stok ${p.stock}</p><p>${esc(p.desc || "")}</p>` +
         (["seller","courier"].includes(u.category)?"":B(
           I("heart") +
             (u.fav.includes(k) ? "Hapus dari favorit" : "Simpan favorit"),
@@ -680,7 +688,7 @@ function show(v, k) {
         break;
       }
       {
-        const mine = products.filter(x => x.owner === id).reverse();
+        const mine = products.filter(x => !x.deleted && x.owner === id).reverse();
         const sales = orders.filter(x => x.owner === id && x.times.length === 6)
           .reduce((n,x) => n + x.total - (x.fee||0), 0);
         s = `<div class="inventory">
@@ -694,13 +702,17 @@ function show(v, k) {
           ${mine.map(x => `<article class="invCard">
             <div class="invDetails">
               <img src="${x.img}" alt="">
-              <div><b>${esc(x.name)}</b><strong>${rp(x.price)}</strong>
+              <div><b>${esc(x.name)}</b><strong>${priceLabel(x)}</strong>
               <small>${x.food?"Pasar Food · "+esc(x.food):cats[x.cat]} · Stok ${x.stock}</small></div>
             </div>
             ${network ? B("Diskusi produk · "+(network.threads["product:"+x.id]?.comments.length||0),()=>show("detail",x.id),"link") : ""}
             <div class="invActions">
               ${B("Tambah stok", () => show("increase", x.id))}
               ${B("Atur total", () => show("stock", x.id))}
+              ${B(I("percent")+" Atur diskon",()=>show("discount",x.id))}
+              ${B(I("trash-2")+" Hapus produk",()=>{
+                if(confirm("Hapus "+x.name+" dari katalog dan keranjang pembeli? Pesanan lama tetap tersimpan."))api("deleteProduct",{id:x.id},"seller")
+              })}
             </div>
           </article>`).join("") || "<p>Tambahkan produk pertama untuk mengatur stok.</p>"}
         </div>`;
@@ -742,11 +754,10 @@ function show(v, k) {
       );
       break;
     case "alerts":
+      t="Notifikasi";s=notificationCenter();break;
     case "orders":
-      t = v === "alerts" ? "Notifikasi" : u.category==="courier"?"Tugas pengiriman":u.category==="seller"?"Pesanan toko":"Pesanan";
-      s = B("Perbarui",()=>api(undefined,{},v),"link")+
-        (v==="alerts"?[...new Set(network.messages.filter(m=>m.to===id).reverse().map(m=>m.from))].map(i=>B("Pesan dari "+nick(i),()=>show("dm",i),"link")).join(""):"")+
-        orderList();
+      t=u.category==="courier"?"Tugas pengiriman":u.category==="seller"?"Pesanan toko":"Pesanan";
+      s=B("Perbarui",()=>api(undefined,{},v),"link")+orderList();
       break;
     case "settings":
       t="Pengaturan akun";
@@ -784,7 +795,7 @@ function show(v, k) {
       t = "Pesanan #PK" + k;
       let n = o.times.length;
       s = B(I("message-circle")+" Chat pesanan",()=>show("orderChat",k),"stockBtn")+trackInfo(o)+arrivalUI(o)+handoffUI(o)+
-        o.items.map((i) => item(products[i.id], "× " + i.qty)).join("") +
+        o.items.map((i) => item({...i,img:products[i.id]?.img||"/photos/"+i.id}, "× " + i.qty)).join("") +
         "<h3>Riwayat pengiriman</h3>" +
         o.times
           .map(
@@ -1014,7 +1025,7 @@ function socialScreen(v,k){
     title=nick(k);
     html+='<div class="personRow">'+esc(peer.shop||({buyer:"Pembeli",seller:"Penjual",courier:"Kurir"}[peer.category]||"Anggota"))+connect(k)+'</div>';
     if(peer.avatar)html+='<img class="courierFace" alt="Foto profil" src="'+esc(peer.avatar)+'">';
-    html+=products.filter(p=>p.owner===k).map(p=>item(p,B("Lihat produk",()=>show("detail",p.id)))).join("");
+    html+=products.filter(p=>!p.deleted&&p.owner===k).map(p=>item(p,B("Lihat produk",()=>show("detail",p.id)))).join("");
   }
   if(v==="feed"||k===id)html+='<details class="publish"><summary>＋ Unggah foto atau video</summary>'+
     form("social",'<input type="hidden" name="op" value="publish"><label>Foto hingga 5 MB atau MP4 maksimal 30 detik dan 10 MB<input type="file" required name="media" accept="image/jpeg,image/webp,image/png,video/mp4"></label><textarea name="caption" maxlength="500" placeholder="Apa cerita pasar hari ini?"></textarea><small>Unggahan beserta nama Anda dapat dilihat publik.</small>',"Terbitkan unggahan",v,k)+"</details>";

@@ -8,7 +8,7 @@ function dashboardRow(icon,name,target){
 function sellerDashboard(){
   const done=completed().filter(o=>o.owner===id);
   const pending=orders.filter(o=>o.owner===id&&!o.cancel&&o.times.length===1);
-  const mine=products.filter(p=>p.owner===id&&p.stock>0&&(!p.food||p.open));
+  const mine=products.filter(p=>!p.deleted&&p.owner===id&&p.stock>0&&(!p.food||p.open));
   const daily=Array.from({length:7},(_,i)=>done.filter(o=>o.times[5]>=dayStart(i-6)&&o.times[5]<dayStart(i-5)).reduce((n,o)=>n+netSale(o),0));
   const peak=Math.max(1,...daily);
   el("sellerTools",'<div class="deskTitle"><h2>Pusat Penjual</h2><small>'+esc(u.shop||u.name)+'</small></div>'+
@@ -78,7 +78,6 @@ function driverDashboard(){
   }
   const today=completed().filter(o=>o.courier===id&&o.times[5]>=dayStart(0));
   el("driverTitle",'<h2>Mitra Kurir</h2>'+B((u.online?"Online":"Offline")+"<i></i>",()=>{
-    if(!u.online&&u.sound&&window.AudioContext){alertAudio??=new AudioContext();alertAudio.resume()}
     api("availability",{online:!u.online},"home");
   },"shift "+(u.online?"on":"")));
   el("driverStats",'<span>Pendapatan hari ini</span><strong>'+sumOrders(today,o=>o.fee||0)+'</strong>'+today.length+' pengiriman selesai');
@@ -98,7 +97,7 @@ function earnings(){
 }
 function driverSettings(){
   return form("driverSettings",'<label>Foto profil publik (opsional)<input type="file" accept="image/jpeg,image/png,image/webp" name="img"></label>'+[["phone","Nomor WhatsApp"],["plate","Nomor kendaraan"],["vehicle","Jenis kendaraan"],["region","Wilayah kerja"]].map(([k,l])=>'<label>'+l+'<input maxlength="80" name="'+k+'" value="'+esc(u[k]||"")+'"></label>').join("")+
-    '<label>Radius jemput (km)<input type="number" min="0" max="200" name="radius" value="'+(u.radius||0)+'"></label><small>0 untuk semua area. Radius menggunakan perkiraan jarak saat GPS aktif.</small><label><input style="width:auto" type="checkbox" name="sound" '+(u.sound?"checked":"")+'> Suara tugas saat online</label>',"Simpan","home")+go("Bantuan kurir","support","link");
+    '<label>Radius jemput (km)<input type="number" min="0" max="200" name="radius" value="'+(u.radius||0)+'"></label><small>0 untuk semua area. Radius menggunakan perkiraan jarak saat GPS aktif.</small><label><input style="width:auto" type="checkbox" name="sound" '+(u.sound!==false?"checked":"")+'> Suara notifikasi</label>',"Simpan","home")+go("Bantuan kurir","support","link");
 }
 function arrivalUI(o){
   const n=o.times.length;
@@ -111,5 +110,5 @@ function shopReviews(){
   const list=completed().filter(o=>o.owner===id&&o.feedback?.store);
   const summary=list.length?"★ "+(list.reduce((n,o)=>n+o.feedback.store.stars,0)/list.length).toFixed(1)+" · "+list.length+" ulasan toko":"Belum ada ulasan toko.";
   return '<div class="tip">'+summary+'</div>'+list.map(o=>B("★ "+o.feedback.store.stars+" · "+esc(o.feedback.store.text),()=>show("track",o.id),"deskRow")).join("")+
-    "<h3>Ulasan produk</h3>"+(products.filter(p=>p.owner===id&&network.threads["product:"+p.id]?.ratings.length).map(p=>B(esc(p.name)+" · "+network.threads["product:"+p.id].ratings.length+" ulasan",()=>show("detail",p.id),"deskRow")).join("")||"<p>Belum ada ulasan produk.</p>");
+    "<h3>Ulasan produk</h3>"+(products.filter(p=>!p.deleted&&p.owner===id&&network.threads["product:"+p.id]?.ratings.length).map(p=>B(esc(p.name)+" · "+network.threads["product:"+p.id].ratings.length+" ulasan",()=>show("detail",p.id),"deskRow")).join("")||"<p>Belum ada ulasan produk.</p>");
 }

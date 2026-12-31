@@ -1,3 +1,4 @@
+import {publish,nearby,editProduct} from "./commerce.mjs";
 import {places} from "./places.mjs";
 import { delivery, visibleOrders, receiver } from "./delivery.mjs";
 import { connect } from "cloudflare:sockets";
@@ -52,6 +53,8 @@ export class Market extends DurableObject {
       JSON.stringify({ version: 2, users: [], products: [], orders: [] }),
     );
     db.exec("CREATE TABLE IF NOT EXISTS delivery_photos(order_id INTEGER PRIMARY KEY, photo BLOB NOT NULL)");
+    db.exec("CREATE TABLE IF NOT EXISTS notices(seq INTEGER PRIMARY KEY AUTOINCREMENT,audience TEXT,label TEXT,view TEXT,ref INTEGER,time INTEGER)");
+    db.exec("CREATE INDEX IF NOT EXISTS notices_by_user ON notices(audience,seq)");
     db.exec("CREATE TABLE IF NOT EXISTS resets(uid INTEGER PRIMARY KEY, digest TEXT UNIQUE, expires INTEGER)");
     this.supportEmail=(env.SUPPORT_EMAIL||"opasarkita@gmail.com").trim().toLowerCase();
     this.resetOrigin=new URL(env.RESET_ORIGIN||"https://pasarkita.myskill.workers.dev").origin;
@@ -201,7 +204,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
+            "sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -448,8 +451,16 @@ async function beginActivation(profile, res) {
       if (a === "logout") id = null;
       u = users[id] || user("Masuk");
       const p = products[b.id];
-      if (["cart", "fav", "stock"].includes(a))
-        check(Number.isSafeInteger(b.id) && p);
+      if(a==="sound"){check(typeof b.enabled==="boolean");u.sound=b.enabled;}
+      if(a==="nearby"){
+        check(u.category==="buyer");
+        quote={shops:nearby(users,b.position,check)};
+        return;
+      }
+      if (["cart", "fav", "stock","discount","deleteProduct"].includes(a))
+        check(Number.isSafeInteger(b.id) && p && !p.deleted,"Produk tidak tersedia.");
+      const promo=["discount","deleteProduct"].includes(a)&&editProduct(users,p,id,b,check);
+      const before=orders.length;
       if (a === "cart") check([1, -1].includes(b.delta));
       if (["shop","product"].includes(a)) check(u.category === "seller", "Gunakan akun penjual.");
       if (a === "shop")
@@ -531,6 +542,7 @@ async function beginActivation(profile, res) {
       quote=delivery({s,id,b,db,check,str,now});
       if(quote)return;
       community=social.apply({s,id,b,media,db,check,str,limit,supportEmail:this.supportEmail});
+      if(a)publish({db,s,id,b,before,promo,agent:community.agent,supportEmail:this.supportEmail});
       if (a)
         db.prepare("update market set data=? where id=1").run(
           JSON.stringify(s),
@@ -549,9 +561,10 @@ async function beginActivation(profile, res) {
       return res.json({
         id,
         u: profile,
+        notices:id===null?[]:db.prepare("SELECT seq,label,view,ref,time FROM notices WHERE audience IN (?,?) ORDER BY seq DESC LIMIT 50").all("u"+id,u.category||"buyer"),
         community,canIncreaseStock: true,
         providers:{...providers,places:!!this.placesKey},
-        products: products.map((p) => ({ ...p, shop: users[p.owner].shop, pickupReady: !!users[p.owner].pickup, ...(p.food ? {open:!!users[p.owner].foodOpen} : {}) })),
+        products: products.map((p) => p.deleted ? {id:p.id,deleted:true,stock:0} : ({ ...p, shop: users[p.owner].shop, pickupReady: !!users[p.owner].pickup, ...(p.food ? {open:!!users[p.owner].foodOpen} : {}) })),
         orders: visibleOrders(orders,id,users),
       });
     } catch (e) {

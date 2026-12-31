@@ -90,6 +90,7 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
     assert.equal(orders[0].address,"Rumah");
     assert.equal((await call(0)).orders[0].recipient,"Penerima");
     assert.equal((await call(0)).orders[0].id,id);
+    assert.match((await call(0)).notices[0].label,/Pesanan baru/);
     const step=(actor,n,status)=>call(actor,{id,action:"step",n},status);
     if(method!=="COD"){
       await step(0,1,400);
@@ -98,6 +99,8 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
       await call(0,{action:"approve",id});
     }
     await step(0,1); await step(0,2);
+    for(const driver of [2,3])assert.match((await call(driver)).notices[0].label,/mencari kurir/);
+    assert.match((await call(1)).notices[0].label,/Siap dijemput/);
     await call(2,{action:"availability",online:false});
     assert.ok(!(await call(2)).orders.some(o=>o.offer));
     await call(2,{action:"claim",id},400);
@@ -118,6 +121,7 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
     await step(0,3,400);
     await call(2,{action:"arrive",id,n:3});
     await step(2,3); await step(2,4);
+    assert.match((await call(1)).notices[0].label,/Sedang diantar/);
     await call(2,{action:"arrive",id,n:5});
     await step(1,5,400);
     const handoff={action:"delivered",id,receivedBy:"Penerima paket",img};
@@ -175,6 +179,34 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
   assert.equal((await call(3)).community.support[0].customer,1);
   await call(3,{action:"social",op:"support",peer:1,text:"Balasan"});
   assert.equal((await call(1)).community.support[1].agent,true);
+  assert.equal((await call(1)).notices[0].view,"support");
+  await call(1,{action:"social",op:"message",peer:0,text:"Halo"});
+  assert.equal((await call(0)).notices[0].view,"dm");
+  assert.deepEqual((await call(1,{action:"nearby",position:"-6,106"})).shops,[{id:0,meters:0}]);
+  assert.deepEqual((await call(1,{action:"nearby",position:"-6.19,106"})).shops,[]);
+  await call(1,{action:"nearby",position:"91,105"},400);
+  // Simulasikan jendela waktu baru untuk pengujian pengelolaan katalog.
+  sql.exec("UPDATE limits SET expires=0");
+  const discount={action:"discount",id:0,off:10};
+  await call(1,discount,400);
+  await call(0,{...discount,off:100},400);
+  const original=await call(1,quote);
+  await call(0,discount);
+  assert.equal((await call(1)).products[0].price,9000);
+  assert.equal((await call(1)).notices[0].view,"detail");
+  await call(0,{...discount,off:20});
+  assert.equal((await call(1,quote)).rows[0].total,12000);
+  await call(1,{...quote,action:"checkout",signature:original.signature},400);
+  assert.equal((await call(0,{...discount,off:0})).products[0].price,10000);
+  await call(1,{action:"fav",id:0});
+  await call(1,{action:"deleteProduct",id:0},400);
+  await call(0,{action:"deleteProduct",id:0});
+  const after=await call(1);
+  assert.deepEqual(after.u.cart,{});
+  assert.deepEqual(after.u.fav,[]);
+  assert.equal(after.orders.at(-1).items[0].price,10000);
+  await call(1,{action:"cart",id:0,delta:1},400);
+  await call(0,discount,400);
   market.ctx.waitUntil=()=>{};
   market.mail.smtp=true;
   let token;

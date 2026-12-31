@@ -56,7 +56,7 @@ export function delivery({s,id,b,db,check,str,now}){
     for(const [key,qty] of Object.entries(basket)){
       const {img,...p}=products[key],seller=users[p.owner];
       check(Boolean(p.food)===food,"Periksa jenis keranjang.");
-      if(food)check(seller.foodOpen,"Restoran sedang tutup. Silakan coba lagi nanti.");
+      check(!p.deleted,"Produk tidak tersedia.");if(food)check(seller.foodOpen,"Restoran sedang tutup. Silakan coba lagi nanti.");
       check(seller.pickup,seller.shop+" belum menyimpan titik jemput. Minta penjual membuka Toko Saya → Titik jemput toko, lalu hitung ulang ongkir.");
       check(p.stock>=qty,"Stok berubah. Periksa keranjang.");
       check(["COD","QRIS","Transfer"].includes(b.method),"Pilih metode pembayaran.");
@@ -145,7 +145,7 @@ export function delivery({s,id,b,db,check,str,now}){
   if(a==="cancel"){
     check(n===1&&buyer&&(!o.payment||["waiting","cod"].includes(o.payment)),"Pesanan sudah diproses.");
     o.cancel=true;
-    o.items.forEach(i=>products[i.id].stock+=i.qty);
+    o.items.forEach(i=>{if(!products[i.id].deleted)products[i.id].stock+=i.qty});
   }
   if(a==="arrive"){
     check(courier&&n===b.n&&[3,5].includes(n)&&!o.handoff);
