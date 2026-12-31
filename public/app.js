@@ -943,7 +943,19 @@ function cardSummary(i){
 }
 const nick=i=>esc(network.people[i]?.name || "Pengguna");
 const when=t=>new Date(t).toLocaleString("id-ID",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
-const person=i=>B(nick(i),()=>show("profile",i),"nick");
+function socialFace(i){
+  const url=network.people[i]?.avatar;
+  return '<span class="socialFace" aria-hidden="true">'+I("user")+
+    (url?'<img loading="lazy" alt="" src="'+esc(url)+'">':"")+'</span>';
+}
+document.addEventListener("error",event=>{
+  if(event.target.matches?.(".socialFace > img"))event.target.remove();
+},true);
+function person(i,time){
+  const label=socialFace(i)+'<span>'+nick(i)+(time==null?"":'<small>'+when(time)+'</small>')+'</span>';
+  return network.people[i]?B(label,()=>show("profile",i),"nick socialAuthor"):
+    '<span class="nick socialAuthor">'+label+'</span>';
+}
 const relation=i=>network.friends.find(f=>f.from===i||f.to===i);
 const navSocial=()=>'<div class="socialRow">'+go(I("messages-square")+"Ruang Pasar","feed")+go(I("users")+"Teman","friends")+B("Profil saya",()=>show("profile",id))+"</div>";
 function connect(i){
@@ -988,7 +1000,7 @@ function conversation(kind,i,full=true){
   else html+=go("Masuk untuk ikut diskusi","login","primary");
   for(let j=comments.length-1;j>=0;j--){
     const c=comments[j],parent=comments[c.parent];
-    html+='<div class="bubble">'+person(c.author)+(kind==="product"&&c.author===products[i].owner?" · Penjual":"")+' <small>'+when(c.time)+'</small>'+
+    html+='<div class="bubble">'+person(c.author,c.time)+(kind==="product"&&c.author===products[i].owner?" · Penjual":"")+
       (parent?'<blockquote>'+nick(parent.author)+" · "+esc(parent.text.slice(0,95))+"</blockquote>":"")+
       '<p>'+esc(c.text)+'</p>'+(id===null?"":B("Balas",()=>{
         el("replyLabel",'Membalas '+nick(c.author)+' <input type="hidden" name="parent" value="'+j+'">'+B("Batal",()=>el("replyLabel","")));
@@ -999,10 +1011,10 @@ function conversation(kind,i,full=true){
 }
 function momentCard(x,i,full=false){
   const src="/moments/"+x.key;
-  return '<article class="moment">'+person(x.author)+' <small>'+when(x.time)+'</small>'+
+  return '<article class="moment">'+person(x.author,x.time)+
     (x.video?'<video controls playsinline preload="metadata" src="'+src+'"></video>':'<img loading="lazy" alt="Foto unggahan" src="'+src+'">')+
     '<p>'+esc(x.caption)+'</p>'+conversation("post",i,full)+
-    reportButton("post",i)+(x.author===id?B("Hapus unggahan",()=>{if(confirm("Hapus unggahan dan komentarnya?"))api("social",{op:"delete",target:"post:"+i},"feed")}):"")+"</article>";
+    '<div class="momentTools">'+reportButton("post",i)+(x.author===id?B("Hapus unggahan",()=>{if(confirm("Hapus unggahan dan komentarnya?"))api("social",{op:"delete",target:"post:"+i},"feed")}):"")+"</div></article>";
 }
 function socialScreen(v,k){
   const personRow=i=>'<div class="personRow">'+person(i)+connect(i)+'</div>';
@@ -1025,8 +1037,7 @@ function socialScreen(v,k){
   }
   if(v==="profile"){
     title=nick(k);
-    html+='<div class="personRow">'+esc(peer.shop||({buyer:"Pembeli",seller:"Penjual",food:"PasarFood",courier:"Kurir"}[peer.category]||"Anggota"))+connect(k)+'</div>';
-    if(peer.avatar)html+='<img class="courierFace" alt="Foto profil" src="'+esc(peer.avatar)+'">';
+    html+='<div class="personRow socialProfile">'+socialFace(k)+esc(peer.shop||({buyer:"Pembeli",seller:"Penjual",food:"PasarFood",courier:"Kurir"}[peer.category]||"Anggota"))+connect(k)+'</div>';
     html+=products.filter(p=>!p.deleted&&p.owner===k).map(p=>item(p,B("Lihat produk",()=>show("detail",p.id)))).join("");
   }
   if(v==="feed"||k===id)html+='<details class="publish"><summary>＋ Unggah foto atau video</summary>'+
