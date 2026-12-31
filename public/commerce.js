@@ -51,7 +51,7 @@ function notificationCenter(){
   seenNotice=notices[0]?.seq||0;
   try{localStorage.setItem("pasar.seen."+id,seenNotice)}catch{}
   document.querySelectorAll("header .badge.noticeBadge").forEach(x=>x.remove());
-  return '<div class="noticeTools">'+B(I("volume-2")+" Uji bunyi",()=>{
+  return pushControls()+'<div class="noticeTools">'+B(I("volume-2")+" Uji bunyi",()=>{
       pasarVoice.stop();
       pasarVoice.add({text:"Suara PasarKita siap. Anda akan mendengar kabar terbaru di sini."});
     })+

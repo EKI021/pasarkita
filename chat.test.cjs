@@ -1,0 +1,33 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+const {DatabaseSync}=require("node:sqlite");
+test("Push hanya untuk sesi aktif dengan tujuan terdaftar",async t=>{
+  const {initChat,subscribe,notify}=await import("./src/chat.mjs");
+  const db=new DatabaseSync(":memory:");initChat(db);
+  db.exec("CREATE TABLE sessions(token TEXT,id INTEGER,expires INTEGER); INSERT INTO sessions VALUES('s',1,9999999999999)");
+  const key=()=>{const k=require("node:crypto").createECDH("prime256v1");k.generateKeys();return k};
+  const vapid=key(), env={VAPID_PUBLIC_KEY:vapid.getPublicKey("base64url"),VAPID_PRIVATE_KEY:vapid.getPrivateKey("base64url"),VAPID_SUBJECT:"mailto:test@example.com"};
+  const sub={endpoint:"https://fcm.googleapis.com/fcm/send/test",keys:{p256dh:key().getPublicKey("base64url"),auth:require("node:crypto").randomBytes(16).toString("base64url")}};
+  assert.throws(()=>subscribe(db,"s",{sub:{...sub,endpoint:"https://example.org/abc"}},assert.ok));
+  subscribe(db,"s",{sub},assert.ok);
+  const send=t.mock.method(globalThis,"fetch",async()=>new Response(null,{status:201}));
+  await notify(db,env,[1]);assert.equal(send.mock.callCount(),1);
+  db.exec("DELETE FROM sessions");
+  await notify(db,env,[1]);assert.equal(send.mock.callCount(),1);
+  db.close();
+});
+test("Sinyal suara hanya untuk dua peserta aktif dan dihapus saat ditutup",async()=>{
+  const {room}=await import("./src/chat.mjs");
+  const state={users:Array.from({length:3},()=>({verifiedAt:1})),social:{messages:[{from:1,to:0},{from:0,to:1}]}};
+  const mem=new Map();
+  const run=(id,peer,op="pulse",type)=>room(mem,state,id,{op,peer,type,sdp:"v=0"},assert.ok,null,{TURN_URL:"turn:example.test",TURN_SECRET:"test-only"});
+  assert.throws(()=>run(0,1,"ice"));
+  run(1,0);run(0,1);
+  assert.equal(run(0,1,"ice").iceServers.length,2);
+  run(0,1,"signal","offer");
+  assert.equal(run(1,0).signal.type,"offer");
+  assert.ok(!run(2,0).signal);
+  assert.throws(()=>run(2,0,"signal","answer"));
+  run(1,0,"signal","answer");
+  assert.equal(run(0,1).signal.type,"answer");
+  run(0,1,"end");assert.ok(!run(1,0).signal);
+});

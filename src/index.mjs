@@ -1,3 +1,4 @@
+import {initChat,room,attachment,subscribe,pushKey,notify} from "./chat.mjs";
 import {track} from "./tracking.mjs";
 import {factor,initOps,restricted,report,operate,overview} from "./ops.mjs";
 
@@ -63,7 +64,7 @@ export class Market extends DurableObject {
     db.exec("CREATE TABLE IF NOT EXISTS notices(seq INTEGER PRIMARY KEY AUTOINCREMENT,audience TEXT,label TEXT,view TEXT,ref INTEGER,time INTEGER)");
     db.exec("CREATE INDEX IF NOT EXISTS notices_by_user ON notices(audience,seq)");
     db.exec("CREATE TABLE IF NOT EXISTS resets(uid INTEGER PRIMARY KEY, digest TEXT UNIQUE, expires INTEGER)");
-    this.config43=env;initOps(db);
+    this.config43=env;initOps(db);initChat(db);
     this.policy=setupReview(db,env);
     this.supportEmail=(env.SUPPORT_EMAIL||"opasarkita@gmail.com").trim().toLowerCase();
     this.resetOrigin=new URL(env.RESET_ORIGIN||"https://pasarkita.myskill.workers.dev").origin;
@@ -234,7 +235,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "tracking report developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
+            "room subscribe tracking report developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -289,6 +290,16 @@ async function beginActivation(profile, res) {
         return res.status(401).json({ error: "Silakan masuk kembali" });
       if(["cart","fav","address","quote","checkout"].includes(a)&&["seller","food","courier"].includes(read().users[id]?.category))
         return res.status(403).json({error:"Gunakan akun pembeli untuk berbelanja."});
+      if(a==="room"||a==="subscribe"){
+        check(limit("room:"+id,65),"Tunggu sebentar.");
+        const state=read();
+        check(!restricted(state.users[id]));
+        if(a==="subscribe"){
+          check(pushKey(this.config43));
+          return res.json(subscribe(db,sha(token),b,check));
+        }
+        return res.json(room(this.chatMemory??=new Map(),state,id,b,check,db,this.config43));
+      }
       if(a==="tracking"){
         check(limit("tracking:"+id,40),"Tunggu sebentar sebelum memperbarui GPS.");
         return res.json(track(this.livePins??=new Map(),read(),id,b,check,now()));
@@ -456,6 +467,7 @@ async function beginActivation(profile, res) {
         check(current()===id);
       }
       // No await between BEGIN and COMMIT. Re-read state after password/image processing.
+      const recipients=new Set();
       let s, users, products, orders, u, community, quote, active;
 
       ctx.storage.transactionSync(() => {
@@ -661,8 +673,12 @@ async function beginActivation(profile, res) {
           }
         }
       }
-      community=social.apply({s,id,b,media,db,check,str,limit,supportEmail:this.supportEmail});
-      if(a)publish({db,s,id,b,before,promo,agent:community.agent,supportEmail:this.supportEmail});
+      if(a==="social"&&b.op==="message"&&b.file)check(limit("dmfile:"+id,8),"Tunggu sebelum mengirim lampiran.");
+      if(a==="social"&&b.op==="block"){
+        this.chatMemory?.delete(id+":"+b.peer);this.chatMemory?.delete(b.peer+":"+id);
+      }
+      community=social.apply({attachment,s,id,b,media,db,check,str,limit,supportEmail:this.supportEmail});
+      if(a)publish({recipients,db,s,id,b,before,promo,agent:community.agent,supportEmail:this.supportEmail});
       if (a)
         db.prepare("update market set data=? where id=1").run(
           JSON.stringify(s),
@@ -671,6 +687,7 @@ async function beginActivation(profile, res) {
       if(a==="developer"&&b.op==="list"&&env.ANALYTICS){
         try{await snapshot(env.ANALYTICS,s);quote.synced=true}catch{quote.synced=false}
       }
+      if(recipients.size&&pushKey(env))ctx.waitUntil(notify(db,env,recipients));
       if(a==="delivered"||a==="cancel")this.livePins?.delete(b.id);
       if(quote)return res.json(quote);
       if (auth || a === "logout") {
@@ -698,7 +715,7 @@ async function beginActivation(profile, res) {
         u: profile,
         notices:id===null?[]:db.prepare("SELECT seq,label,view,ref,time FROM notices WHERE audience IN (?,?) ORDER BY seq DESC LIMIT 50").all("u"+id,u.category||"buyer"),
         community,canIncreaseStock: true,
-        providers:{...providers,places:!!this.placesKey},
+        providers:{...providers,pushKey:pushKey(env),places:!!this.placesKey},
         products: products.map((p) => p.deleted||p.owner!==id&&(p.hidden||blocked(users[p.owner])) ? {id:p.id,deleted:true,stock:0} : ({ ...p, ...(p.owner===id&&active?.has(p.id)?{blockingOrder:active.get(p.id)}:{}), shop: users[p.owner].shop, pickupReady: !!users[p.owner].pickup, ...(p.food ? {open:accepting(users[p.owner],serviceTime)} : {}) })),
         orders: visibleOrders(orders,id,users),
       });

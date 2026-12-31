@@ -227,7 +227,7 @@ async function refreshOrders(){
     const panel=$("panel");
     if(!panel.open){if(text)note(text);return}
     if(view==="directory")listShops();
-    if(!panels.dirty()&&["cart","foodCart","detail","fav","profile","food","lane","orders","track","alerts","dm","seller","orderChat","inbox","support"].includes(view)&&!panel.querySelector("input:focus,textarea:focus,details.reviews[open],#proofBox img")&&
+    if(view!=="dm"&&!panels.dirty()&&["cart","foodCart","detail","fav","profile","food","lane","orders","track","alerts","dm","seller","orderChat","inbox","support"].includes(view)&&!panel.querySelector("input:focus,textarea:focus,details.reviews[open],#proofBox img")&&
        ![...panel.querySelectorAll("input,textarea")].some(x=>x.type!=="hidden"&&x.value)){
       const scroll=panel.scrollTop;
       show(view,key);
@@ -257,7 +257,7 @@ function inbox(){
     rows.push({title:"#PK"+order.id+" · "+esc(order.shop||"Pesanan"),m:order.messages.at(-1),
       open:()=>show("orderChat",order.id)});
   }
-  return '<div class="chatLinks">'+go(I("store")+"Chat dengan toko","stores")+
+  return pushControls()+'<div class="chatLinks">'+go(I("store")+"Chat dengan toko","stores")+
     go(I("truck")+"Chat dengan kurir","drivers")+go(I("headphones")+"Bantuan aplikasi · Chat CS","support")+
     '</div><h3>Percakapan</h3>'+go(I("users")+" Mulai pesan pribadi","friends","link")+
     (rows.sort((a,b)=>(b.m?.time||0)-(a.m?.time||0)).map(({title,m,open})=>

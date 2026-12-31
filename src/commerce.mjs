@@ -41,10 +41,11 @@ export function editProduct(users,p,id,b,check,active){
   return p.off>0;
 }
 
-export function publish({db,s,id,b,before,promo,agent,supportEmail}){
+export function publish({recipients,db,s,id,b,before,promo,agent,supportEmail}){
   const a=b.action;
   const send=(to,label,view,ref)=>{
     if(to==null||to===id)return;
+    if(Number.isInteger(to))recipients?.add(to);
     const audience=typeof to==="number"?"u"+to:to;
     db.prepare("INSERT INTO notices(audience,label,view,ref,time) VALUES(?,?,?,?,?)").run(audience,label,view,ref,Date.now());
     db.prepare("DELETE FROM notices WHERE audience=? AND seq IN (SELECT seq FROM notices WHERE audience=? ORDER BY seq DESC LIMIT -1 OFFSET 50)").run(audience,audience);
