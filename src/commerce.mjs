@@ -1,10 +1,11 @@
+import {blocked} from "./review.mjs";
 import {merchant} from "./kitchen.mjs";
 import {point,fare} from "./delivery.mjs";
 
 export function nearby(users,position,check){
   const location=point(position,check);
   return users.flatMap((shop,id)=>{
-    if(!shop.shop||!shop.pickup||!shop.verifiedAt)return [];
+    if(blocked(shop)||!shop.shop||!shop.pickup||!shop.verifiedAt)return [];
     const {meters}=fare(location,shop.pickup);
     return meters<=20000?[{id,meters}]:[];
   }).sort((a,b)=>a.meters-b.meters);

@@ -49,3 +49,14 @@
 .foodMode #sellerTools .menuGroup .menuGlyph{width:35px;height:35px}
 .foodMode #sellerTools .menuGroup small{display:block;font-size:13px;margin-top:3px;color:#704531}
 .foodMode .storeLinks .primary{margin-bottom:10px}
+.reviewBox,.reviewStats>div{padding:16px;background:#fff1ea;border:1px solid #f5d9cd;border-radius:18px;overflow-wrap:anywhere;margin:12px 0}
+.reviewBox img{width:100%;height:auto;border-radius:10px}
+.reviewBox button,#devResults>button{display:block;margin:12px 0;padding:12px 16px;background:#fff;color:#992047;border-radius:14px;border:1px solid #edb7c9;font-weight:700}
+.reviewBox button[data-review=approve]{background:#aa1948;color:white}
+.reviewStats,.reviewTools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.reviewStats{margin:18px 0;grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}
+.reviewStats>div{margin:0;padding:12px;font-size:14px}
+.reviewStats strong{display:block;font-size:22px;color:#951948}
+#panel .reviewCheck{display:flex;align-items:center;gap:12px}
+#panel .reviewCheck input{width:20px;min-width:20px;height:20px;accent-color:#ad2353}
+#devResults{scroll-margin-top:80px}

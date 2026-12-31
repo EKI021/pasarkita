@@ -1,3 +1,4 @@
+import {blocked} from "./review.mjs";
 import {merchant,requiresBank,accepting} from "./kitchen.mjs";
 import {imageType} from "./image.js";
 import crypto from "node:crypto";
@@ -61,7 +62,7 @@ export function delivery({s,id,b,db,check,str,now}){
     for(const [key,qty] of Object.entries(basket)){
       const {img,...p}=products[key],seller=users[p.owner];
       check(Boolean(p.food)===food,"Periksa jenis keranjang.");
-      check(!p.deleted,"Produk tidak tersedia.");if(food)check(accepting(seller,now()),"Restoran sedang tutup. Silakan coba lagi nanti.");
+      check(!blocked(seller),"Mitra belum disetujui.");check(!p.deleted,"Produk tidak tersedia.");if(food)check(accepting(seller,now()),"Restoran sedang tutup. Silakan coba lagi nanti.");
       check(seller.pickup,seller.shop+" belum menyimpan titik jemput. Minta penjual membuka Toko Saya → Titik jemput toko, lalu hitung ulang ongkir.");
       check(p.stock>=qty,"Stok berubah. Periksa keranjang.");
       check(["COD","QRIS","Transfer"].includes(b.method),"Pilih metode pembayaran.");
@@ -199,7 +200,7 @@ export function visibleOrders(orders,id,users){
       const {target,reference,kitchenNote,...visible}=o;
       return [visible];
     }
-    if(users[id].category==="courier"&&users[id].online&&!users[id].declined?.includes(o.id)&&[3,4].includes(o.times.length)&&!o.cancel&&o.courier==null)
+    if(!blocked(users[id])&&users[id].category==="courier"&&users[id].online&&!users[id].declined?.includes(o.id)&&[3,4].includes(o.times.length)&&!o.cancel&&o.courier==null)
       return [{id:o.id,offer:true,area:o.pickup?.split(",").map(v=>Number(v).toFixed(2)).join(","),food:!!o.food,method:o.method,shop:users[o.owner].shop,meters:o.meters,fee:o.fee}];
     return [];
   });

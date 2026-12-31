@@ -21,7 +21,7 @@ test("Empat peran melalui OTP dan transaksi PasarFood", async t => {
       return {toArray:()=>sql.prepare(q).all(...args)};
     }},
     transactionSync(fn){sql.exec("BEGIN");try{fn();sql.exec("COMMIT")}catch(e){sql.exec("ROLLBACK");throw e}}
-  }},{});
+  }},{DEVELOPER_ACCOUNT:"2:buyer@example.test",DEVELOPER_KEY:"a".repeat(32),KTP_KEY:"b".repeat(64)});
   const url=new URL("https://example.test/api"), cookies={};
   let code;
   market.mail.smtp=market.mail.providers.email=true;
@@ -55,6 +55,42 @@ test("Empat peran melalui OTP dan transaksi PasarFood", async t => {
     await call(role,role==="food"?product:dish,400);
   }
   await call("seller",{action:"kitchen",open:true},400);
+  await call("food",dish,400);
+  await call("courier",{action:"availability",online:true},400);
+  const admin={action:"developer",secret:"a".repeat(32),op:"list"};
+  await call("seller",admin,400);
+  await call("buyer",{...admin,secret:"wrong"},400);
+  assert.equal((await call("buyer")).u.developer,true);
+  assert.equal((await call("food")).u.developer,undefined);
+  const apply={action:"applyPartner",nik:"0".repeat(16),legalName:"Uji",legalAddress:"Alamat uji",photo:"data:image/jpeg;base64,/9j/2Q==",consent:true};
+  await call("buyer",apply,400);
+  for(const [target,role] of [[0,"food"],[1,"seller"],[3,"courier"]]){
+    await call(role,apply);
+    const list=await call("buyer",admin);
+    assert.ok(!JSON.stringify(list).includes(apply.nik));
+    assert.ok(!Buffer.from(sql.prepare("select body from partner_files where uid=?").get(target).body).includes(apply.nik));
+    const req={...admin,target,revision:list.rows[target].revision,identity:true,bank:true};
+    await call("buyer",{...req,op:"approve"},400);
+    await call("courier",{...req,op:"inspect"},400);
+    assert.equal((await call("buyer",{...req,op:"inspect"})).data.nik,apply.nik);
+    if(role==="seller"){
+      await call("buyer",{...req,op:"reject",note:"Ulangi"});
+      assert.equal((await call(role)).u.review,"rejected");
+      await call(role,apply);
+      await call("buyer",{...req,op:"approve"},400);
+      req.revision=(await call("buyer",admin)).rows[target].revision;
+      await call("buyer",{...req,op:"inspect"});
+    }
+    if(role!=="courier")await call("buyer",{...req,op:"approve",bank:false},400);
+    await call("buyer",{...req,op:"approve"});
+    assert.equal((await call(role)).u.review,"approved");
+    assert.equal(sql.prepare("select count(*) n from partner_files").get().n,0);
+  }
+  assert.equal((await call("seller",{...dispatch,bankNumber:"123456"})).u.review,"required");
+  await call("seller",apply);
+  sql.exec("UPDATE partner_files SET expires=0");
+  await market.alarm();
+  assert.equal((await call("seller")).u.review,"required");
   await call("food",dish);
   await call("food",{action:"cart",id:0,delta:1},403);
   await call("food",{action:"availability",online:true},400);

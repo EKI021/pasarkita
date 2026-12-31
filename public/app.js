@@ -451,6 +451,8 @@ function show(v, k) {
     cart = Object.keys(basket).map((x) => products[x]),
     total = cart.reduce((n, p) => n + p.price * basket[p.id], 0);
   switch (v) {
+    case "partner":t="Verifikasi mitra";s=partnerPage();break;
+    case "developer":t="Dashboard developer";s=u.developer?developerPage():"Akses ditolak";break;
     case "shopReviews":
       t="Ulasan pelanggan";s=shopReviews();break;
     case "earnings":
@@ -848,6 +850,8 @@ function show(v, k) {
   );
   icons();
   $("panel").showModal();
+  if($("devForm"))bindDeveloper();
+  if($("partnerForm"))$("partnerForm").onsubmit=e=>{e.preventDefault();partnerSubmit(e.currentTarget)};
   if($("messages"))$("messages").scrollTop=$("messages").scrollHeight;
   if($("pinStatus"))bindRecipient();
   if(v==="pickup"||v==="dispatch"){

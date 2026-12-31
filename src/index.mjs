@@ -1,3 +1,4 @@
+import {setupReview,review,blocked,partner} from "./review.mjs";
 import {merchant,requiresBank,schedule,accepting} from "./kitchen.mjs";
 import {publish,nearby,editProduct,pendingProducts} from "./commerce.mjs";
 import {places} from "./places.mjs";
@@ -58,12 +59,28 @@ export class Market extends DurableObject {
     db.exec("CREATE TABLE IF NOT EXISTS notices(seq INTEGER PRIMARY KEY AUTOINCREMENT,audience TEXT,label TEXT,view TEXT,ref INTEGER,time INTEGER)");
     db.exec("CREATE INDEX IF NOT EXISTS notices_by_user ON notices(audience,seq)");
     db.exec("CREATE TABLE IF NOT EXISTS resets(uid INTEGER PRIMARY KEY, digest TEXT UNIQUE, expires INTEGER)");
+    this.policy=setupReview(db,env);
     this.supportEmail=(env.SUPPORT_EMAIL||"opasarkita@gmail.com").trim().toLowerCase();
     this.resetOrigin=new URL(env.RESET_ORIGIN||"https://pasarkita.myskill.workers.dev").origin;
     this.resetMail=sendGmail.bind(null,connect);
     this.mail = config(env);
     this.placesKey=env.GOOGLE_PLACES_API_KEY;
     this.otp = otpFactory(db, this.mail, sendGmail.bind(null, connect));
+  }
+
+  async alarm(){
+    const db=this.db;
+    this.ctx.storage.transactionSync(()=>{
+      const expired=db.prepare("SELECT uid FROM partner_files WHERE expires<=?").all(now());
+      if(!expired.length)return;
+      const state=JSON.parse(db.prepare("SELECT data FROM market WHERE id=1").get().data);
+      for(const {uid} of expired){
+        db.prepare("DELETE FROM partner_files WHERE uid=?").run(uid);
+        if(state.users[uid]?.review==="pending")state.users[uid].review="required";
+      }
+      db.prepare("UPDATE market SET data=? WHERE id=1").run(JSON.stringify(state));
+    });
+    if(db.prepare("SELECT uid FROM partner_files LIMIT 1").get())await this.ctx.storage.setAlarm(now()+3600000);
   }
 
   async fetch(request) {
@@ -206,7 +223,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
+            "developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -402,6 +419,12 @@ async function beginActivation(profile, res) {
         media=await social.upload(b.media,check);
         check(current()===id);
       }
+      if(a==="developer")check(limit("dev:"+id,100),"Tunggu sebentar.");
+      if(a==="applyPartner"){
+        check(limit("kyc:"+id,4,600000),"Tunggu sebelum mengajukan ulang.");
+        if(ctx.storage.getAlarm&&await ctx.storage.getAlarm()==null)await ctx.storage.setAlarm(now()+3600000);
+        check(current()===id);
+      }
       // No await between BEGIN and COMMIT. Re-read state after password/image processing.
       let s, users, products, orders, u, community, quote, active;
 
@@ -433,6 +456,7 @@ async function beginActivation(profile, res) {
               users.push({
                 ...user(activation.name),
                 ...activation,
+              ...(partner(activation)?{review:"required"}:{}),
                 verifiedAt: now(),
               }) - 1;
           }
@@ -446,6 +470,7 @@ async function beginActivation(profile, res) {
             users.push({
               ...user(activation.name),
               ...activation,
+              ...(partner(activation)?{review:"required"}:{}),
               verifiedAt: now(),
             }) - 1;
         } else check(id >= 0 && users[id].verifiedAt);
@@ -454,7 +479,14 @@ async function beginActivation(profile, res) {
         db.prepare("DELETE FROM registrations WHERE email=?").run(email);
       if (a === "logout") id = null;
       u = users[id] || user("Masuk");
+      if(a==="developer"||a==="applyPartner"){
+        quote=review({db,s,id,b,policy:this.policy,check,str});
+        if(quote)return;
+      }
+      if(blocked(u))check(!["product","stock","discount","claim"].includes(a)&&
+        !(a==="availability"&&b.online)&&!(a==="kitchen"&&b.open),"Selesaikan verifikasi mitra di Akun saya.");
       const p = products[b.id];
+      if(a==="cart"&&b.delta===1)check(!blocked(users[p?.owner]),"Mitra belum disetujui.");
       if(a==="revokeOthers"){
         db.prepare("DELETE FROM sessions WHERE id=? AND token<>?").run(id,sha(token));
       }
@@ -576,8 +608,21 @@ async function beginActivation(profile, res) {
           p.stock += Number(b.stock);
         } else p.stock = +b.stock;
       }
+      const oldBank=u.bank;
       quote=delivery({s,id,b,db,check,str,now});
       if(quote)return;
+      if(a==="dispatch"&&oldBank!==u.bank&&u.review){
+        check(u.review!=="pending","Tunggu keputusan verifikasi sebelum mengubah rekening.");
+        u.review="required";u.revision=crypto.randomUUID();u.reviewNote="";
+      }
+      if(["developer","applyPartner","dispatch"].includes(a)){
+        const target=a==="developer"?b.target:id;
+        if(blocked(users[target])&&merchant(users[target])){
+          for(const buyer of users)for(const basket of [buyer.cart,buyer.foodCart]){
+            for(const k of Object.keys(basket||{}))if(products[k]?.owner===target)delete basket[k];
+          }
+        }
+      }
       community=social.apply({s,id,b,media,db,check,str,limit,supportEmail:this.supportEmail});
       if(a)publish({db,s,id,b,before,promo,agent:community.agent,supportEmail:this.supportEmail});
       if (a)
@@ -596,6 +641,13 @@ async function beginActivation(profile, res) {
       }
       const { hash, googleSub, salt: privateSalt, ...profile } = u;
       if(id!==null)profile.sessionCount=db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE id=? AND expires>?").get(id,now()).n;
+      if(u.category==="buyer"){
+        const available=k=>!blocked(users[products[k]?.owner]);
+        for(const key of ["cart","foodCart"])if(profile[key])profile[key]=Object.fromEntries(Object.entries(profile[key]).filter(([k])=>available(k)));
+        profile.fav=profile.fav.filter(available);
+      }
+      if(this.policy.admin(u,id))profile.developer=true;
+      if(partner(u))profile.reviewReady=this.policy.ready;
       const serviceTime=now();
       if(u.category==="food")profile.accepting=accepting(u,serviceTime);
       return res.json({
@@ -604,7 +656,7 @@ async function beginActivation(profile, res) {
         notices:id===null?[]:db.prepare("SELECT seq,label,view,ref,time FROM notices WHERE audience IN (?,?) ORDER BY seq DESC LIMIT 50").all("u"+id,u.category||"buyer"),
         community,canIncreaseStock: true,
         providers:{...providers,places:!!this.placesKey},
-        products: products.map((p) => p.deleted ? {id:p.id,deleted:true,stock:0} : ({ ...p, ...(p.owner===id&&active?.has(p.id)?{blockingOrder:active.get(p.id)}:{}), shop: users[p.owner].shop, pickupReady: !!users[p.owner].pickup, ...(p.food ? {open:accepting(users[p.owner],serviceTime)} : {}) })),
+        products: products.map((p) => p.deleted||p.owner!==id&&blocked(users[p.owner]) ? {id:p.id,deleted:true,stock:0} : ({ ...p, ...(p.owner===id&&active?.has(p.id)?{blockingOrder:active.get(p.id)}:{}), shop: users[p.owner].shop, pickupReady: !!users[p.owner].pickup, ...(p.food ? {open:accepting(users[p.owner],serviceTime)} : {}) })),
         orders: visibleOrders(orders,id,users),
       });
     } catch (e) {
