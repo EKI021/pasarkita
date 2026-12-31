@@ -1,4 +1,5 @@
-import {initPush,pushAction,sendPush} from "./push.mjs";
+import {initChat,attachment,room,chatSocket,wakeChat} from "./chat.mjs";
+import {initPush,pushAction,sendPush,noticeKind} from "./push.mjs";
 import {track} from "./tracking.mjs";
 import {factor,initOps,restricted,report,operate,overview} from "./ops.mjs";
 
@@ -64,7 +65,7 @@ export class Market extends DurableObject {
     db.exec("CREATE TABLE IF NOT EXISTS notices(seq INTEGER PRIMARY KEY AUTOINCREMENT,audience TEXT,label TEXT,view TEXT,ref INTEGER,time INTEGER)");
     db.exec("CREATE INDEX IF NOT EXISTS notices_by_user ON notices(audience,seq)");
     db.exec("CREATE TABLE IF NOT EXISTS resets(uid INTEGER PRIMARY KEY, digest TEXT UNIQUE, expires INTEGER)");
-    this.config43=env;initOps(db);initPush(db);
+    this.config43=env;initOps(db);initPush(db);initChat(db);
     this.policy=setupReview(db,env);
     this.supportEmail=(env.SUPPORT_EMAIL||"opasarkita@gmail.com").trim().toLowerCase();
     this.resetOrigin=new URL(env.RESET_ORIGIN||"https://pasarkita.myskill.workers.dev").origin;
@@ -89,8 +90,12 @@ export class Market extends DurableObject {
     if(db.prepare("SELECT uid FROM partner_files LIMIT 1").get())await this.ctx.storage.setAlarm(now()+3600000);
   }
 
+  webSocketMessage(socket){socket.close(1008,"Read only")}
+  webSocketClose(socket){socket.close(1000)}
+  webSocketError(socket){socket.close(1011)}
   async fetch(request) {
     const url = new URL(request.url);
+    if(url.pathname==="/chat-live")return chatSocket(this.ctx,this.db,request,url,sha);
     if (url.pathname.startsWith("/photos/")) return this.photo(url.pathname.slice(8));
     if (url.pathname.startsWith("/moments/")) return this.moment(url.pathname.slice(9), request);
     if (url.pathname !== "/api" || request.method !== "POST") return new Response("Not found", { status: 404 });
@@ -235,7 +240,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "mobilePush tracking report developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
+            "room noticePref mobilePush tracking report developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -290,6 +295,12 @@ async function beginActivation(profile, res) {
         return res.status(401).json({ error: "Silakan masuk kembali" });
       if(["cart","fav","address","quote","checkout"].includes(a)&&["seller","food","courier"].includes(read().users[id]?.category))
         return res.status(403).json({error:"Gunakan akun pembeli untuk berbelanja."});
+      if(a==="room"){
+        check(limit("room:"+id,100),"Tunggu sebentar.");
+        const data=room(this.chatMemory??=new Map(),read(),id,b,check,db,this.config43);
+        if(b.op==="signal"||b.op==="end")wakeChat(ctx,db,b.peer);
+        return res.json(data);
+      }
       if(a==="mobilePush"){
         check(!restricted(read().users[id])&&limit("push:"+id,15),"Akses dibatasi. Tunggu sebentar.");
         return res.json(await pushAction(db,sha(token),b,check,this.resetOrigin));
@@ -554,6 +565,12 @@ async function beginActivation(profile, res) {
         }
         u.name=name;
       }
+      if(a==="noticePref"){
+        check(["chat","promo","orders","driver"].includes(b.kind)&&typeof b.enabled==="boolean");
+        const muted=new Set(u.muted||[]);
+        if(b.enabled)muted.delete(b.kind);else muted.add(b.kind);
+        u.muted=[...muted];
+      }
       if(a==="sound"){check(typeof b.enabled==="boolean");u.sound=b.enabled;}
       if(a==="nearby"){
         check(u.category==="buyer");
@@ -666,13 +683,18 @@ async function beginActivation(profile, res) {
           }
         }
       }
-      community=social.apply({s,id,b,media,db,check,str,limit,supportEmail:this.supportEmail});
+      if(a==="social"&&b.op==="message"&&b.file)check(limit("dmfile:"+id,8),"Tunggu sebelum mengirim lampiran.");
+      community=social.apply({attachment,s,id,b,media,db,check,str,limit,supportEmail:this.supportEmail});
       if(a)publish({events,db,s,id,b,before,promo,agent:community.agent,supportEmail:this.supportEmail});
       if (a)
         db.prepare("update market set data=? where id=1").run(
           JSON.stringify(s),
         );
       });
+      if(a==="social"&&b.op==="block"){
+        this.chatMemory?.delete(id+":"+b.peer);this.chatMemory?.delete(b.peer+":"+id);
+      }
+      if(a==="social"&&["message","block"].includes(b.op))wakeChat(ctx,db,b.peer);
       if(events.size&&ctx.waitUntil)ctx.waitUntil(sendPush(db,s.users,events,this.resetOrigin).catch(()=>console.warn("Pengiriman push gagal")));
       if(a==="developer"&&b.op==="list"&&env.ANALYTICS){
         try{await snapshot(env.ANALYTICS,s);quote.synced=true}catch{quote.synced=false}
@@ -704,7 +726,7 @@ async function beginActivation(profile, res) {
       return res.json({
         id,
         u: profile,
-        notices:id===null?[]:db.prepare("SELECT seq,label,view,ref,time FROM notices WHERE audience IN (?,?) ORDER BY seq DESC LIMIT 50").all("u"+id,u.category||"buyer"),
+        notices:id===null?[]:db.prepare("SELECT seq,label,view,ref,time FROM notices WHERE audience IN (?,?) ORDER BY seq DESC LIMIT 50").all("u"+id,u.category||"buyer").map(n=>({...n,kind:noticeKind(n.view)})),
         community,canIncreaseStock: true,
         providers:{...providers,places:!!this.placesKey},
         products: products.map((p) => p.deleted||p.owner!==id&&(p.hidden||blocked(users[p.owner])) ? {id:p.id,deleted:true,stock:0} : ({ ...p, ...(p.owner===id&&active?.has(p.id)?{blockingOrder:active.get(p.id)}:{}), shop: users[p.owner].shop, pickupReady: !!users[p.owner].pickup, ...(p.food ? {open:accepting(users[p.owner],serviceTime),hours:users[p.owner].foodOpen?users[p.owner].hours:null} : {}) })),
@@ -722,7 +744,7 @@ async function beginActivation(profile, res) {
 export default {
   fetch(request, env) {
     const { pathname } = new URL(request.url);
-    if (pathname === "/api" || pathname.startsWith("/photos/") || pathname.startsWith("/moments/"))
+    if (pathname === "/chat-live" || pathname === "/api" || pathname.startsWith("/photos/") || pathname.startsWith("/moments/"))
       return env.MARKET.get(env.MARKET.idFromName("utama"), { locationHint: "apac" }).fetch(request);
     return env.ASSETS.fetch(request);
   },

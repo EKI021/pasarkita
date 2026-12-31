@@ -29,7 +29,7 @@ export function metrics(s){
 }
 export const restricted=u=>!!u&&(u.banned||u.until>Date.now());
 export function report(db,s,id,b,check,str){
-  const x=(b.kind==="post"?s.social?.posts:b.kind==="product"?s.products:[] )?.[b.target];
+  const x=(b.kind==="user"?s.users:b.kind==="post"?s.social?.posts:b.kind==="product"?s.products:[] )?.[b.target];
   check(Number.isSafeInteger(b.target)&&x&&!x.deleted&&!x.hidden);
   db.prepare("INSERT OR IGNORE INTO reports(reporter,kind,target,reason,at) VALUES(?,?,?,?,?)").run(id,b.kind,b.target,str(b.reason,300),Date.now());
 }

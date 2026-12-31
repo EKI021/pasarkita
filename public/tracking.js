@@ -2,7 +2,7 @@ function liveCard(o){
   if(o.offer||o.cancel||o.handoff||o.courier==null||![3,4,5].includes(o.times.length)||!o.pickup||!o.destination)return "";
   const driver=id===o.courier;
   return '<section id="tripLive" class="deliveryCard" data-order="'+o.id+'" data-driver="'+driver+'" data-user="'+id+'">'+
-    '<b>Lokasi kurir · '+(o.times.length===3?"Jemput di toko":"Antar ke pembeli")+'</b>'+
+    '<b>Lokasi langsung kurir · '+(o.times.length===3?"Jemput di toko":"Antar ke pembeli")+'</b>'+
     (driver?'<small>Pembeli dan toko bisa melihat posisi Anda selama detail ini terbuka. Berbagi berhenti saat keluar atau layar disembunyikan. Posisi terakhir kedaluwarsa dalam 45 detik.</small><button type="button" class="primary" id="tripButton">Bagikan GPS perjalanan</button>':"")+
     '<div id="tripState" role="status">Memeriksa lokasi…</div><div id="tripMap" hidden></div><small id="tripHint"></small>'+
     '<a class="mapLink" id="tripLink" hidden target="_blank" rel="noopener noreferrer">Buka Google Maps ↗</a></section>';
@@ -48,7 +48,7 @@ const liveMount=(()=>{
     status.textContent=d.arrived?"Kurir melaporkan sudah tiba di "+label:
       "Ke "+label+" · "+(d.meters<1000?d.meters+" m":(d.meters/1000).toLocaleString("id-ID",{maximumFractionDigits:1})+" km")+" · ±"+d.minutes+" menit · tiba sekitar "+eta;
     const hint=host.querySelector("#tripHint");
-    hint.textContent="GPS ±"+d.accuracy+" m · Diperbarui "+new Date(Date.now()-d.age).toLocaleTimeString("id-ID")+
+    hint.textContent="Pembaruan tiap ±5 detik · GPS ±"+d.accuracy+" m · Diperbarui "+new Date(Date.now()-d.age).toLocaleTimeString("id-ID")+
       ". Perkiraan jarak lurus pada 20 km/jam, tanpa lalu lintas.";
     const link=host.querySelector("#tripLink");
     link.hidden=false;
@@ -95,7 +95,7 @@ const liveMount=(()=>{
       if(s.driver)return stop(e.code===1?"Izin lokasi ditolak. Izinkan GPS di pengaturan browser.":e.code?"GPS belum tersedia. Coba lagi.":e.message+" Berbagi berhenti.");
       clear();host.querySelector("#tripState").textContent="Lokasi tidak tersedia. Mencoba lagi…";
     }
-    if(session===s)s.timer=setTimeout(()=>tick(s),10000);
+    if(session===s)s.timer=setTimeout(()=>tick(s),5000);
   }
   function mount(){
     const next=$("tripLive");

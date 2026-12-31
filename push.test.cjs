@@ -39,6 +39,8 @@ test("Web Push terenkripsi, terikat sesi dan penerima, membersihkan endpoint mat
   db.exec("DELETE FROM sessions WHERE token='c'");
   await sendPush(db,[{}, {}, {category:"seller"}],new Map([["u2",{view:"dm"}]]),"https://example.test");
   assert.deepEqual(sent,["c"]);
+  await sendPush(db,[{category:"buyer",muted:["promo"]}],events,"https://example.test");
+  assert.deepEqual(sent,["c"]);
   await run("a","off");
   await assert.rejects(run("a","test"));
 });

@@ -94,7 +94,7 @@ function accountPage(v){
       row("shield-check","Keamanan","Kata sandi dan sesi masuk","security"),
       row("lock","Privasi","Atur permintaan pertemanan","privacy"))+
       '<h3>Preferensi</h3>'+group(row("bell","Notifikasi",u.sound===false?"Suara nonaktif":"Suara aktif · Uji dan atur bunyi","alerts"),
-      ...(courier?[row("bike","Preferensi kurir","Kendaraan dan radius jemput","driverSettings")]:[]))+group(help)];
+      ...installMenu(row),...(courier?[row("bike","Preferensi kurir","Kendaraan dan radius jemput","driverSettings")]:[]))+group(help)];
     case "editProfile":return ["Profil publik",hero+form("editProfile",
       '<p>Nama dan foto ini dapat dilihat pengguna lain. Jangan unggah dokumen identitas.</p>'+
       '<label>Nama tampilan<input required name="name" maxlength="50" value="'+esc(u.name)+'"></label>'+

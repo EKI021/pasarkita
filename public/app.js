@@ -231,6 +231,11 @@ async function api(action, data = {}, dest, k) {
     }
     if (dest) show(dest, k);
     mobilePush.session();
+    const shortcut=new URLSearchParams(location.search).get("menu");
+    if(id!==null&&["inbox","orders"].includes(shortcut)){
+      history.replaceState(null,"","/?app=1");
+      show(shortcut);
+    }
     if(action==="pickup"||action==="dispatch")$("orderNotice").textContent="Titik jemput tersimpan.";
     if(!network && action==="social")throw Error("Jalankan server versi 1.2.0.");
 
@@ -860,6 +865,7 @@ function show(v, k) {
   icons();
   $("panel").showModal();
   liveMount();
+  bindRoom();
   if($("devForm"))bindDeveloper();
   if($("partnerForm"))$("partnerForm").onsubmit=e=>{e.preventDefault();partnerSubmit(e.currentTarget)};
   if($("messages"))$("messages").scrollTop=$("messages").scrollHeight;
@@ -1032,9 +1038,7 @@ function socialScreen(v,k){
       group("Kenalan baru",ids.filter(i=>!relation(i)))+(ids.length?"":"<p>Belum ada pengguna lain.</p>")];
   }
   if(v==="dm"){
-    return ["Pesan · "+nick(k),go("Kotak pesan","inbox","link")+B("Muat pesan baru",()=>api(undefined,{},"dm",k),"link")+
-      '<div id="messages">'+network.messages.filter(m=>m.from===k||m.to===k).map(m=>'<div class="bubble '+(m.from===id?"mine":"")+'">'+messageBody(m.text)+'<br><small>'+when(m.time)+'</small></div>').join("")+"</div>"+
-      shareTools(true,k)+form("social",'<input type="hidden" name="op" value="message"><input type="hidden" name="peer" value="'+k+'"><input required name="text" maxlength="500" placeholder="Pesan pribadi…">',"Kirim pesan","dm",k)];
+    return ["Pesan · "+nick(k),roomView(k)];
   }
   if(v==="profile"){
     title=nick(k);

@@ -104,3 +104,16 @@ const mobilePush=(()=>{
   });
   return {settings,session,banner};
 })();
+
+let installPrompt;
+window.addEventListener("beforeinstallprompt",e=>{installPrompt=e});
+window.addEventListener("appinstalled",()=>{installPrompt=null});
+function installMenu(row){
+  if(matchMedia("(display-mode: standalone)").matches||navigator.standalone)return [];
+  return [row("download","Pasang PasarKita","Akses langsung dari layar utama",async()=>{
+    if(installPrompt){
+      const prompt=installPrompt;installPrompt=null;
+      await prompt.prompt();
+    }else alert("Android · Buka menu Chrome dan pilih Tambahkan ke layar utama atau Instal aplikasi.\n\niPhone · Tekan Bagikan di Safari lalu Tambahkan ke Layar Utama.");
+  })];
+}

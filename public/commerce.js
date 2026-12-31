@@ -31,25 +31,35 @@ function receiveNotices(d){
     try{seenNotice=Number(localStorage.getItem("pasar.seen."+d.id))||0}catch{}
   }
   if(fresh){
+    const incoming=latest.filter(x=>x.seq>previous&&!d.u.muted?.includes(x.kind));
+    if(!incoming.length)return;
     if(d.u.sound!==false){
-      for(const event of latest.filter(x=>x.seq>previous).reverse()){
+      for(const event of [...incoming].reverse()){
         try{pasarVoice.add(announcement(event,d))}catch{chime()}
       }
     }
-    if(!document.hidden&&!(view==="alerts"&&$("panel").open)&&(!d.u.pushActive||window.Notification?.permission!=="granted"))mobilePush.banner(latest[0].label);
-    return latest[0].label;
+    if(!document.hidden&&!(view==="alerts"&&$("panel").open)&&(!d.u.pushActive||window.Notification?.permission!=="granted"))mobilePush.banner(incoming[0].label);
+    return incoming[0].label;
   }
 }
 function bellCount(){
   const count=notices.filter(n=>n.seq>seenNotice).length;
   return count?'<span class="badge noticeBadge">'+count+'</span>':"";
 }
+function noticePreferences(){
+  const kinds=[["chat","Chat dan bantuan"],["orders","Pesanan dan pengiriman"],["promo","Promo dan diskon"],["driver","Tawaran tugas kurir"]];
+  return '<details class="deliveryCard" id="categoryOptions"><summary>Kategori notifikasi</summary><p>Atur suara dan pemberitahuan di semua perangkat. Riwayat tetap tersedia.</p>'+
+    kinds.filter(([k])=>k==="promo"?u.category==="buyer":k!=="driver"||u.category==="courier").map(([kind,label])=>{
+      const on=!u.muted?.includes(kind);
+      return B("<span>"+label+"</span><b>"+(on?"Aktif":"Nonaktif")+"</b>",async()=>{await api("noticePref",{kind,enabled:!on},"alerts");if($("categoryOptions"))$("categoryOptions").open=true},"marketRow");
+    }).join("")+"</details>";
+}
 function notificationCenter(){
   const last=seenNotice;
   seenNotice=notices[0]?.seq||0;
   try{localStorage.setItem("pasar.seen."+id,seenNotice)}catch{}
   document.querySelectorAll("header .badge.noticeBadge").forEach(x=>x.remove());
-  return mobilePush.settings()+'<div class="noticeTools">'+B(I("volume-2")+" Uji bunyi",()=>{
+  return mobilePush.settings()+noticePreferences()+'<div class="noticeTools">'+B(I("volume-2")+" Uji bunyi",()=>{
       pasarVoice.stop();
       pasarVoice.add({text:"Suara PasarKita siap. Anda akan mendengar kabar terbaru di sini."});
     })+

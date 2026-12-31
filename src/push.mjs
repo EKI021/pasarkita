@@ -49,6 +49,8 @@ async function deliver(db,row,text,origin){
     return result.ok;
   }catch{return false}
 }
+export const noticeKind=view=>["dm","support","orderChat"].includes(view)?"chat":
+  view==="detail"?"promo":view==="orders"?"driver":"orders";
 const messages={
   dm:"Ada pesan pribadi baru.",support:"Ada pesan baru dari layanan bantuan.",
   orderChat:"Ada pesan baru di chat pesanan.",orders:"Ada pesanan yang siap dijemput.",
@@ -65,7 +67,7 @@ export async function sendPush(db,users,events,origin){
     const user=users[row.id];
     if(!user||restricted(user))continue;
     const event=events.get("u"+row.id)||events.get(user.category||"buyer");
-    if(!event)continue;
+    if(!event||user.muted?.includes(noticeKind(event.view)))continue;
     const text=messages[event.view]||event.label.split(" · ")[0].split(" #PK")[0];
     jobs.push(()=>deliver(db,row,text,origin));
   }

@@ -17,7 +17,7 @@ test("Worker SQLite: pengajuan foto PasarFood",async t=>{
      db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(crypto.createHash("sha256").update("test").digest("hex"),0,Date.now()+60000);
      db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(crypto.createHash("sha256").update("admin").digest("hex"),1,Date.now()+60000);
      }
-     return this.api(request,new URL(request.url));
+     return super.fetch(request);
    }
  }
  export default {fetch(r,e){return e.STORE.get(e.STORE.idFromName("test")).fetch(r)}};
@@ -29,6 +29,23 @@ test("Worker SQLite: pengajuan foto PasarFood",async t=>{
  const r=await mf.dispatchFetch("https://example.test/api",{method:"POST",headers:{"content-type":"application/json",origin:"https://example.test","x-pasar":"1",cookie:"__Host-pasar="+actor},body:JSON.stringify(body)});
  const d=await r.json();assert.equal(r.status,status,d.error);return d;
  }
+ const socket=(origin,cookie)=>mf.dispatchFetch("https://example.test/chat-live",{headers:{Upgrade:"websocket",origin,cookie:"__Host-pasar="+cookie}});
+ assert.equal((await socket("https://invalid.test","test")).status,403);
+ assert.equal((await socket("https://example.test","invalid")).status,403);
+ const connection=await socket("https://example.test","test");
+ assert.equal(connection.status,101);
+ const ws=connection.webSocket;
+ ws.accept();
+ const hint=new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(Error("Tidak ada pembaruan chat")),3000);
+   ws.addEventListener("message",e=>{clearTimeout(timer);resolve(e.data)});
+ });
+ await call({action:"social",op:"message",peer:0,text:"Halo"},"admin");
+ assert.equal(await hint,"refresh");
+ ws.close();
+ assert.deepEqual((await call({action:"noticePref",kind:"chat",enabled:false})).u.muted,["chat"]);
+ assert.equal((await call({})).notices[0].kind,"chat");
+ await call({action:"noticePref",kind:"invalid",enabled:true},"test",400);
  const pushKey=await call({action:"mobilePush",op:"key"});
  assert.match(pushKey.key,/^[\w-]{87}$/);
  assert.deepEqual(await call({action:"mobilePush",op:"key"},"admin"),pushKey);

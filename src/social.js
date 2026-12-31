@@ -39,7 +39,7 @@ exports.upload=async (src,check)=>{
   } catch {check(false,"Gunakan foto valid atau MP4 biasa maksimal 30 detik.");}
   return {data,video};
 };
-exports.apply=({s,id,b,media,db,check,str,limit,supportEmail})=>{
+exports.apply=({attachment,s,id,b,media,db,check,str,limit,supportEmail})=>{
   const {users,products,orders}=s;
   const net=s.social??={posts:[],threads:{},friends:[],messages:[]};
   const {posts,threads,friends,messages}=net;
@@ -49,10 +49,17 @@ exports.apply=({s,id,b,media,db,check,str,limit,supportEmail})=>{
   const valid=i=>Number.isSafeInteger(i)&&!!users[i]?.verifiedAt;
   const pair=f=>f.from===id&&f.to===peer||f.to===id&&f.from===peer;
   const link=friends.find(pair);
+  const blocks=net.blocks??=[];
+  const key=id+":"+peer;
+  const denied=blocks.includes(key)||blocks.includes(peer+":"+id);
   const time=Date.now();
   if(b.action==="social"){
     check(valid(id)&&limit("social:"+id,60),"Masuk kembali atau tunggu sebentar.");
-    if(op==="support"){
+    if(op==="block"||op==="unblock"){
+      check(valid(peer)&&peer!==id);
+      net.blocks=blocks.filter(k=>k!==key);
+      if(op==="block")net.blocks.push(key);
+    }else if(op==="support"){
       const customer=agent?peer:id;
       check(valid(customer)&&(!agent||support.some(m=>m.customer===customer)),"Percakapan CS tidak tersedia.");
       support.push({customer,agent,text:str(b.text,500),time});
@@ -65,6 +72,7 @@ exports.apply=({s,id,b,media,db,check,str,limit,supportEmail})=>{
       posts.push({key,video:media.video,author:id,caption:b.caption.trim(),time});
     }else if(["invite","accept","remove","message"].includes(op)){
       check(valid(peer)&&peer!==id);
+      if(op!=="remove")check(!denied,"Percakapan diblokir.");
       if(op==="invite"){
         check(users[peer].invites!==false,"Pengguna membatasi permintaan teman.");
         check(!link); friends.push({from:id,to:peer,accepted:false});
@@ -74,7 +82,7 @@ exports.apply=({s,id,b,media,db,check,str,limit,supportEmail})=>{
         check(link);friends.splice(friends.indexOf(link),1);
       }else{
         check(users[peer].shop || messages.some(pair) || link?.accepted || orders.some(o=>!o.cancel&&[id,peer].every(i=>[o.owner,o.buyer,o.courier].includes(i))),"Tambahkan sebagai teman sebelum mengirim pesan.");
-        messages.push({from:id,to:peer,text:str(b.text,500),time});
+        messages.push({from:id,to:peer,mid:crypto.randomUUID(),...(b.file?attachment(db,id,peer,b.file,check):{text:str(b.text,500)}),time});
       }
     }else{
       check(typeof target==="string" && /^(product|post):\d+$/.test(target));
@@ -106,6 +114,7 @@ exports.apply=({s,id,b,media,db,check,str,limit,supportEmail})=>{
     people:users.map((u,i)=>valid(i)&&(id!==null||u.shop||posts.some(p=>p.author===i))?{name:u.name,shop:u.shop,category:u.category,avatar:u.avatar,invites:u.invites!==false}:null),
     posts:posts.map(p=>p.hidden?{deleted:true}:p),threads:Object.fromEntries(Object.entries(threads).filter(([key])=>{const [type,i]=key.split(":");return !(type==="post"?posts:products)[i]?.hidden}).map(([key,t])=>[key,{...t,likes:t.likes.length,liked:t.likes.includes(id)}])),
     agent,support:support.filter(m=>agent||m.customer===id),
+    blocked:net.blocks.filter(k=>k.startsWith(id+":")).map(k=>Number(k.split(":")[1])),
     friends:friends.filter(mine),messages:messages.filter(mine)
   };
 };

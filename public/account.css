@@ -122,3 +122,16 @@ html:has(#panel.devScreen[open]){overflow:hidden}
 #tripMap{height:clamp(210px,34dvh,360px);width:100%;isolation:isolate;border-radius:16px;background:#f3e6de}
 #tripMap .leaflet-tooltip{color:#502e29;font-weight:700;border-radius:10px}
 #tripLive button{min-height:46px}
+.roomNav,#tools46,.compose46{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.roomNav{justify-content:space-between}
+#room46{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#room46 #messages{overflow:auto;max-height:42dvh;min-height:130px;background:#fff2ef;padding:10px;border-radius:18px;overflow-wrap:anywhere}
+#room46 #messages img,#room46 audio{max-width:100%;border-radius:12px}
+#room46 button{min-height:44px;border-radius:14px}
+#tools46 button,#answer46 button,#messages [data-file]:is(button){background:#ffe1ea;color:#902143;padding:8px 12px;flex:1}
+#tools46 button{font-size:14px}
+#presence46,#info46{color:#8b2543}
+#info46:empty{display:none}
+.compose46 input{flex:1;min-width:110px}
+.compose46 button.primary{width:auto;padding:10px 20px;margin:0}
+#room46 [hidden]{display:none!important}

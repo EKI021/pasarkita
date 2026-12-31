@@ -186,7 +186,11 @@ function messageBody(value){
   return tel?'<a class="mapLink" href="tel:'+tel[1]+'">'+I("phone")+" Telepon "+tel[1]+"</a>":esc(value);
 }
 function shareTools(dm,k){
-  const send=text=>dm?api("social",{op:"message",peer:k,text},"dm",k):api("chat",{id:k,text},"orderChat",k);
+  const send=text=>{
+    if(!dm)return api("chat",{id:k,text},"orderChat",k);
+    const box=$("room46");
+    if(box&&+box.dataset.peer===k&&$("panel").open)box.dispatchEvent(new CustomEvent("share-message",{detail:text}));
+  };
   return '<div class="socialRow">'+B(I("map-pin")+" Bagikan GPS",()=>{
     if(confirm("Bagikan lokasi saat ini kepada peserta chat ini?"))gps(p=>send("Lokasi GPS: "+p));
   })+B(I("phone")+" Bagikan nomor",()=>{
@@ -218,16 +222,17 @@ async function refreshOrders(){
     const changed=JSON.stringify(d.orders)!==JSON.stringify(orders);
     const dmChanged=JSON.stringify(d.community.messages)!==JSON.stringify(network.messages);
     const supportChanged=JSON.stringify(d.community.support)!==JSON.stringify(network.support);
+    const lastSeq=notices[0]?.seq;
     const text=receiveNotices(d);
     const catalogChanged=JSON.stringify(d.products)!==JSON.stringify(products)||
       JSON.stringify(d.community.people)!==JSON.stringify(network.people);
-    if(!text&&!changed&&!dmChanged&&!supportChanged&&!catalogChanged&&u.accepting===d.u.accepting&&u.online===d.u.online&&u.sound===d.u.sound)return;
+    if(lastSeq===notices[0]?.seq&&!text&&!changed&&!dmChanged&&!supportChanged&&!catalogChanged&&u.accepting===d.u.accepting&&u.online===d.u.online&&u.sound===d.u.sound&&JSON.stringify(u.muted)===JSON.stringify(d.u.muted))return;
     u=d.u;orders=d.orders;network=d.community;products=d.products;
     render();
     const panel=$("panel");
     if(!panel.open)return;
     if(view==="directory")listShops();
-    if(!panels.dirty()&&["cart","foodCart","detail","fav","profile","food","lane","orders","track","alerts","dm","seller","orderChat","inbox","support"].includes(view)&&!panel.querySelector("input:focus,textarea:focus,details.reviews[open],#proofBox img")&&
+    if(view!=="dm"&&!panels.dirty()&&["cart","foodCart","detail","fav","profile","food","lane","orders","track","alerts","dm","seller","orderChat","inbox","support"].includes(view)&&!panel.querySelector("input:focus,textarea:focus,details.reviews[open],#proofBox img")&&
        ![...panel.querySelectorAll("input,textarea")].some(x=>x.type!=="hidden"&&x.value)){
       const scroll=panel.scrollTop;
       show(view,key);
