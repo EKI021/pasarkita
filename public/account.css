@@ -116,3 +116,9 @@ html:has(#panel.devScreen[open]){overflow:hidden}
  #devResults .growth small{font-size:10px}
  #devResults .growth meter{width:10px}
 }
+#tripLive{min-width:0;overflow-wrap:anywhere;background:linear-gradient(145deg,#fffaf4,#ffeef2)}
+#tripLive [hidden]{display:none!important}
+#tripState{font-weight:700;color:#8e1e43}
+#tripMap{height:clamp(210px,34dvh,360px);width:100%;isolation:isolate;border-radius:16px;background:#f3e6de}
+#tripMap .leaflet-tooltip{color:#502e29;font-weight:700;border-radius:10px}
+#tripLive button{min-height:46px}

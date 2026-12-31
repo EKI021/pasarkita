@@ -1,9 +1,9 @@
 {
   "name": "pasarkita",
-  "version": "4.4.1",
+  "version": "4.5.0",
   "description": "",
   "scripts": {
-    "build": "node --check public/ops.js && node --check src/ops.mjs && node --check src/cloud.mjs && node --check src/payout.mjs && node --check src/review.mjs && node --check public/review.js && node --check src/kitchen.mjs && node --check public/kitchen.js && node --check public/account.js && node --check public/voice.js && node --check public/commerce.js && node --check src/commerce.mjs && node --check public/dashboard.js && node --check public/wilayah.js && node --check src/places.mjs && node --check public/recipient.js && node --check public/food.js && node --check public/app.js && node --check public/delivery.js && node --check src/delivery.mjs && node --check src/index.mjs",
+    "build": "node --check src/tracking.mjs && node --check public/tracking.js && node --check public/ops.js && node --check src/ops.mjs && node --check src/cloud.mjs && node --check src/payout.mjs && node --check src/review.mjs && node --check public/review.js && node --check src/kitchen.mjs && node --check public/kitchen.js && node --check public/account.js && node --check public/voice.js && node --check public/commerce.js && node --check src/commerce.mjs && node --check public/dashboard.js && node --check public/wilayah.js && node --check src/places.mjs && node --check public/recipient.js && node --check public/food.js && node --check public/app.js && node --check public/delivery.js && node --check src/delivery.mjs && node --check src/index.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "test": "node --test *.test.cjs"

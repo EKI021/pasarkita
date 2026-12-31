@@ -794,7 +794,7 @@ function show(v, k) {
       if (!o) return show("orders");
       t = "Pesanan #PK" + k;
       let n = o.times.length;
-      s = B(I("message-circle")+" Chat pesanan",()=>show("orderChat",k),"stockBtn")+trackInfo(o)+arrivalUI(o)+handoffUI(o)+
+      s = B(I("message-circle")+" Chat pesanan",()=>show("orderChat",k),"stockBtn")+liveCard(o)+trackInfo(o)+arrivalUI(o)+handoffUI(o)+
         o.items.map((i) => item({...i,img:products[i.id]?.img||"/photos/"+i.id}, "× " + i.qty)).join("") +
         "<h3>Riwayat pengiriman</h3>" +
         o.times
@@ -852,6 +852,7 @@ function show(v, k) {
   );
   icons();
   $("panel").showModal();
+  liveMount();
   if($("devForm"))bindDeveloper();
   if($("partnerForm"))$("partnerForm").onsubmit=e=>{e.preventDefault();partnerSubmit(e.currentTarget)};
   if($("messages"))$("messages").scrollTop=$("messages").scrollHeight;

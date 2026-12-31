@@ -130,6 +130,16 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
     assert.ok(offer.offer && !offer.recipient && !offer.destination && !offer.address && !offer.messages);
     await call(2,{action:"claim",id});
     await call(3,{action:"claim",id},400);
+    const gps=(i,op,extra={},status=200)=>call(i,{action:"tracking",id,op,...extra},status);
+    await gps(3,"read",{},400);
+    await gps(1,"start",{},400);
+    const {token}=await gps(2,"start");
+    const fix={pin:"-6.010001,106",accuracy:10,token};
+    await gps(2,"update",{...fix,pin:"91,106"},400);
+    await gps(2,"update",fix);
+    assert.equal((await gps(1,"read")).pickup,true);
+    assert.equal((await gps(0,"read")).pin,"-6.010001,106.000000");
+    assert.ok(!JSON.stringify(await call(1)).includes("-6.010001"));
     await call(3,{action:"chat",id,text:"test"},400);
     await call(2,{action:"chat",id,text:"Sudah tiba"});
     assert.equal((await call(1)).orders[0].messages[0].text,"Sudah tiba");
@@ -137,6 +147,7 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
     await step(0,3,400);
     await call(2,{action:"arrive",id,n:3});
     await step(2,3); await step(2,4);
+    assert.equal((await gps(1,"read")).pickup,false);
     assert.match((await call(1)).notices[0].label,/Sedang diantar/);
     await call(2,{action:"arrive",id,n:5});
     await step(1,5,400);
@@ -144,6 +155,8 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
     await call(1,handoff,400);
     await call(2,{...handoff,img:"invalid"},400);
     await call(2,handoff);
+    assert.deepEqual(await gps(1,"read"),{ended:true});
+    assert.ok(!market.livePins.has(id));
     await locked();
     await call(2,handoff,400);
     assert.equal((await call(1,{action:"proof",id})).img,img);

@@ -1,3 +1,4 @@
+import {track} from "./tracking.mjs";
 import {factor,initOps,restricted,report,operate,overview} from "./ops.mjs";
 
 import {snapshot,media as cloudMedia} from "./cloud.mjs";
@@ -233,7 +234,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "report developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
+            "tracking report developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -288,6 +289,10 @@ async function beginActivation(profile, res) {
         return res.status(401).json({ error: "Silakan masuk kembali" });
       if(["cart","fav","address","quote","checkout"].includes(a)&&["seller","food","courier"].includes(read().users[id]?.category))
         return res.status(403).json({error:"Gunakan akun pembeli untuk berbelanja."});
+      if(a==="tracking"){
+        check(limit("tracking:"+id,40),"Tunggu sebentar sebelum memperbarui GPS.");
+        return res.json(track(this.livePins??=new Map(),read(),id,b,check,now()));
+      }
       if(a==="proof"){
         const order=read().orders.find(o=>o.id===b.id);
         check(order?.handoff?.photo && [order.owner,order.buyer,order.courier].includes(id),"Bukti tidak tersedia.");
@@ -666,6 +671,7 @@ async function beginActivation(profile, res) {
       if(a==="developer"&&b.op==="list"&&env.ANALYTICS){
         try{await snapshot(env.ANALYTICS,s);quote.synced=true}catch{quote.synced=false}
       }
+      if(a==="delivered"||a==="cancel")this.livePins?.delete(b.id);
       if(quote)return res.json(quote);
       if (auth || a === "logout") {
         if (token) db.prepare("DELETE FROM sessions WHERE token=?").run(sha(token));
