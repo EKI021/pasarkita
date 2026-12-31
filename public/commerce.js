@@ -38,7 +38,10 @@ function receiveNotices(d){
         try{pasarVoice.add(announcement(event,d))}catch{chime()}
       }
     }
-    if(!document.hidden&&!(view==="alerts"&&$("panel").open)&&(!d.u.pushActive||window.Notification?.permission!=="granted"))mobilePush.banner(incoming[0].label);
+    for(const event of [...incoming].reverse()){
+      if(!document.hidden)mobilePush.banner(event.label);
+      if(d.u.pushActive&&event.device)mobilePush.fallback(event.device,d.id);
+    }
     return incoming[0].label;
   }
 }

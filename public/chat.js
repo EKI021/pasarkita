@@ -90,7 +90,11 @@ function bindRoom(){
       presence.textContent=d.typing?"Sedang mengetik…":d.online?"Sedang membuka chat ini":d.last?"Terakhir di chat ini · "+when(d.last):"Pesan pribadi";
       if(pc&&signaled&&!d.calling){release();info.textContent="Panggilan berakhir."}
       if(!pc){
-        if(d.signal?.type==="offer"&&!offer&&u.sound!==false&&!u.muted?.includes("chat"))chime();
+        if(d.signal?.type==="offer"&&!offer&&!u.muted?.includes("chat")){
+          if(u.sound!==false)chime();
+          mobilePush.banner("Panggilan suara masuk. Ketuk untuk melihat pilihan.");
+          if(u.pushActive)mobilePush.fallback({seq:-d.signal.at,title:"Telepon",body:"Ada panggilan suara di chat aktif."},owner);
+        }
         offer=d.signal?.type==="offer"?d.signal:null;answer.hidden=!offer;
       }else if(d.signal?.type==="answer"&&pc.signalingState==="have-local-offer")await pc.setRemoteDescription(d.signal);
     }catch(e){presence.textContent=e.message;if(pc||stream)end()}

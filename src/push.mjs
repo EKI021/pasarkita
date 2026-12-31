@@ -56,6 +56,11 @@ const messages={
   orderChat:"Ada pesan baru di chat pesanan.",orders:"Ada pesanan yang siap dijemput.",
   detail:"Ada diskon baru. Lihat produk yang sedang promo."
 };
+export function deviceNotice(event){
+  const title=({dm:"Chat",support:"Bantuan",orderChat:"Chat pesanan",orders:"Tugas kurir",detail:"Promo",account:"Verifikasi",track:"Pesanan"})[event.view]||"Notifikasi";
+  const body=messages[event.view]||event.label.split(" · ")[0].split(" #PK")[0];
+  return {seq:event.seq,title,body};
+}
 export async function sendPush(db,users,events,origin){
   const query="SELECT d.*,s.id FROM devices d JOIN sessions s ON s.token=d.session WHERE s.expires>?";
   const now=Date.now();
@@ -66,10 +71,10 @@ export async function sendPush(db,users,events,origin){
   for(const row of rows){
     const user=users[row.id];
     if(!user||restricted(user))continue;
-    const event=events.get("u"+row.id)||events.get(user.category||"buyer");
-    if(!event||user.muted?.includes(noticeKind(event.view)))continue;
-    const text=messages[event.view]||event.label.split(" · ")[0].split(" #PK")[0];
-    jobs.push(()=>deliver(db,row,text,origin));
+    const pending=[].concat(events.get("u"+row.id)||[],events.get(user.category||"buyer")||[]);
+    for(const event of pending){
+      if(!user.muted?.includes(noticeKind(event.view)))jobs.push(()=>deliver(db,row,deviceNotice(event),origin));
+    }
   }
   for(let i=0;i<jobs.length;i+=5){
     const results=await Promise.all(jobs.slice(i,i+5).map(send=>send()));

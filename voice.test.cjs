@@ -20,7 +20,7 @@ test("Promo dibaca dua kali, perubahan status berurutan dan tanpa duplikat",()=>
     {seq:1,view:"detail",ref:0,label:"Almas Store · Diskon 20% untuk Ikan"}];
   ctx.receiveNotices(d);ctx.receiveNotices(d);
   assert.equal(spoken.length,1);
-  assert.deepEqual(ctx.banners,["Sedang diantar · #PK1001"]);
+  assert.deepEqual(ctx.banners,["Almas Store · Diskon 20% untuk Ikan","Sedang diantar · #PK1001"]);
   assert.equal(spoken[0].lang,"id-ID");
   assert.match(spoken[0].text,/Toko Almas Store lagi ada diskon 20 persen/);
   next();assert.equal(spoken[1].text,spoken[0].text);
@@ -36,4 +36,14 @@ test("Pesanan penjual memakai nama, jumlah, produk dan metode pembayaran",()=>{
     {orders:[order],community:{people:[null,{name:"Rina"}]}}).text;
   assert.match(read(),/Rina ingin memesan 3 Jeruk.*Segera proses/);
   order.method="QRIS";assert.match(read(),/Periksa pembayaran/);
+});
+test("Banner tetap tampil saat push aktif, suara mati, dan panel notifikasi terbuka",()=>{
+  const {ctx,spoken}=setup();
+  ctx.view="alerts";ctx.window.Notification={permission:"granted"};
+  const d={id:0,u:{pushActive:true,sound:false,muted:["promo"]},notices:[]};
+  ctx.receiveNotices(d);
+  d.notices=[{seq:3,kind:"promo",label:"Promo"},{seq:2,kind:"chat",label:"Pesan"},{seq:1,kind:"orders",label:"Diantar"}];
+  ctx.receiveNotices(d);ctx.receiveNotices(d);
+  assert.deepEqual(ctx.banners,["Diantar","Pesan"]);
+  assert.equal(spoken.length,0);
 });

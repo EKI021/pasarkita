@@ -56,3 +56,17 @@ test("Service worker menampilkan notifikasi tanpa tab terbuka dan membuka pusat 
   assert.deepEqual(received,[["PasarKita","Pesanan baru"]]);
   assert.deepEqual(opened,["/?app=1&alerts=1"]);
 });
+test("Banner sistem untuk setiap urutan, tanpa duplikasi push dan cadangan",async()=>{
+  const handlers={},shown=[];
+  const self={location:{origin:"https://example.test"},addEventListener:(k,f)=>handlers[k]=f,
+    registration:{showNotification:async(title,opts)=>shown.push([title,opts.body,opts.tag])}};
+  require("node:vm").runInNewContext(require("node:fs").readFileSync("public/push.js","utf8"),{self,URL});
+  const tasks=[], waitUntil=task=>tasks.push(task);
+  const notice={seq:4,title:"Verifikasi",body:"Verifikasi mitra disetujui"};
+  handlers.push({waitUntil,data:{text:()=>JSON.stringify(notice)}});
+  handlers.message({waitUntil,source:{url:"https://example.test/"},data:{type:"pk-fallback",notice}});
+  handlers.message({waitUntil,source:{url:"https://example.test/"},data:{type:"pk-fallback",notice:{...notice,seq:5}}});
+  await Promise.all(tasks);
+  assert.deepEqual(shown.map(x=>x[2]),["pk-4","pk-5"]);
+  assert.equal(shown[0][0],"PasarKita · Verifikasi");
+});

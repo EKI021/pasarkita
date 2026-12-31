@@ -1,5 +1,5 @@
 import {initChat,attachment,room,chatSocket,wakeChat} from "./chat.mjs";
-import {initPush,pushAction,sendPush,noticeKind} from "./push.mjs";
+import {initPush,pushAction,sendPush,noticeKind,deviceNotice} from "./push.mjs";
 import {track} from "./tracking.mjs";
 import {factor,initOps,restricted,report,operate,overview} from "./ops.mjs";
 
@@ -450,7 +450,7 @@ async function beginActivation(profile, res) {
         media=await social.upload(b.media,check);
         check(current()===id);
       }
-      const events=new Map();
+
       const env=this.config43;
       if(a==="developer"){
         const actor=read().users[id];
@@ -475,6 +475,7 @@ async function beginActivation(profile, res) {
       // No await between BEGIN and COMMIT. Re-read state after password/image processing.
       let s, users, products, orders, u, community, quote, active;
 
+      const lastNotice=a&&ctx.waitUntil?db.prepare("SELECT MAX(seq) AS seq FROM notices").get().seq||0:null;
       ctx.storage.transactionSync(() => {
       s = read();
       ({ users, products, orders } = s);
@@ -685,7 +686,7 @@ async function beginActivation(profile, res) {
       }
       if(a==="social"&&b.op==="message"&&b.file)check(limit("dmfile:"+id,8),"Tunggu sebelum mengirim lampiran.");
       community=social.apply({attachment,s,id,b,media,db,check,str,limit,supportEmail:this.supportEmail});
-      if(a)publish({events,db,s,id,b,before,promo,agent:community.agent,supportEmail:this.supportEmail});
+      if(a)publish({db,s,id,b,before,promo,agent:community.agent,supportEmail:this.supportEmail});
       if (a)
         db.prepare("update market set data=? where id=1").run(
           JSON.stringify(s),
@@ -695,7 +696,15 @@ async function beginActivation(profile, res) {
         this.chatMemory?.delete(id+":"+b.peer);this.chatMemory?.delete(b.peer+":"+id);
       }
       if(a==="social"&&["message","block"].includes(b.op))wakeChat(ctx,db,b.peer);
-      if(events.size&&ctx.waitUntil)ctx.waitUntil(sendPush(db,s.users,events,this.resetOrigin).catch(()=>console.warn("Pengiriman push gagal")));
+      // Collect every committed notice, including partner reviews and multi-store orders.
+      if(lastNotice!==null){
+        const events=new Map();
+        for(const n of db.prepare("SELECT seq,audience,view,label FROM notices WHERE seq>? ORDER BY seq").all(lastNotice)){
+          if(!events.has(n.audience))events.set(n.audience,[]);
+          events.get(n.audience).push(n);
+        }
+        if(events.size)ctx.waitUntil(sendPush(db,s.users,events,this.resetOrigin).catch(()=>console.warn("Pengiriman push gagal")));
+      }
       if(a==="developer"&&b.op==="list"&&env.ANALYTICS){
         try{await snapshot(env.ANALYTICS,s);quote.synced=true}catch{quote.synced=false}
       }
@@ -726,7 +735,7 @@ async function beginActivation(profile, res) {
       return res.json({
         id,
         u: profile,
-        notices:id===null?[]:db.prepare("SELECT seq,label,view,ref,time FROM notices WHERE audience IN (?,?) ORDER BY seq DESC LIMIT 50").all("u"+id,u.category||"buyer").map(n=>({...n,kind:noticeKind(n.view)})),
+        notices:id===null?[]:db.prepare("SELECT seq,label,view,ref,time FROM notices WHERE audience IN (?,?) ORDER BY seq DESC LIMIT 50").all("u"+id,u.category||"buyer").map(n=>({...n,kind:noticeKind(n.view),device:deviceNotice(n)})),
         community,canIncreaseStock: true,
         providers:{...providers,places:!!this.placesKey},
         products: products.map((p) => p.deleted||p.owner!==id&&(p.hidden||blocked(users[p.owner])) ? {id:p.id,deleted:true,stock:0} : ({ ...p, ...(p.owner===id&&active?.has(p.id)?{blockingOrder:active.get(p.id)}:{}), shop: users[p.owner].shop, pickupReady: !!users[p.owner].pickup, ...(p.food ? {open:accepting(users[p.owner],serviceTime),hours:users[p.owner].foodOpen?users[p.owner].hours:null} : {}) })),
