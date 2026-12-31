@@ -79,6 +79,7 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
   assert.equal(seller.u.bank,"Bank test");
   assert.ok(seller.u.qris);
   for(const method of ["COD","Transfer","QRIS"]){
+    sql.exec("UPDATE limits SET expires=0"); // Jendela uji terpisah per metode pembayaran.
     await call(1,{action:"cart",id:0,delta:1});
     const data={cart:'{"0":1}',recipient:"Penerima",address:"Rumah",destination:"-6.02,106",method};
     const q=await call(1,{...data,action:"quote"});
@@ -91,10 +92,16 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
     assert.equal((await call(0)).orders[0].recipient,"Penerima");
     assert.equal((await call(0)).orders[0].id,id);
     assert.match((await call(0)).notices[0].label,/Pesanan baru/);
+    const locked=async()=>{
+      assert.equal((await call(0)).products[0].blockingOrder,id);
+      assert.match((await call(0,{action:"deleteProduct",id:0},400)).error,/masih dipesan/);
+    };
+    await locked();
     const step=(actor,n,status)=>call(actor,{id,action:"step",n},status);
     if(method!=="COD"){
       await step(0,1,400);
       await call(1,{action:"pay",id,reference:"TEST"});
+      await locked();
       await call(1,{action:"approve",id},400);
       await call(0,{action:"approve",id});
     }
@@ -128,12 +135,14 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
     await call(1,handoff,400);
     await call(2,{...handoff,img:"invalid"},400);
     await call(2,handoff);
+    await locked();
     await call(2,handoff,400);
     assert.equal((await call(1,{action:"proof",id})).img,img);
     await call(3,{action:"proof",id},400);
     const review={action:"review",id,target:"store",stars:5,review:"Baik"};
     await call(1,review,400);
     await step(1,5);
+    assert.equal((await call(0)).products[0].blockingOrder,undefined);
     await call(0,review,400);
     await call(1,{...review,stars:6},400);
     await call(1,review);
@@ -198,6 +207,12 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
   assert.equal((await call(1,quote)).rows[0].total,12000);
   await call(1,{...quote,action:"checkout",signature:original.signature},400);
   assert.equal((await call(0,{...discount,off:0})).products[0].price,10000);
+  const fresh=await call(1,quote);
+  const pending=await call(1,{...quote,action:"checkout",signature:fresh.signature});
+  assert.equal((await call(0)).products[0].blockingOrder,pending.orders[0].id);
+  await call(1,{action:"cancel",id:pending.orders[0].id});
+  assert.equal((await call(0)).products[0].blockingOrder,undefined);
+  await call(1,{action:"cart",id:0,delta:1});
   await call(1,{action:"fav",id:0});
   await call(1,{action:"deleteProduct",id:0},400);
   await call(0,{action:"deleteProduct",id:0});

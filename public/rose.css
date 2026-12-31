@@ -84,3 +84,5 @@ body:is(.sellerMode,.driverMode) main{max-width:1060px}
 .marketRow.unread,.marketRow:hover,.shopLaunch:hover{background:#ffedf1;border-radius:14px}
 .invActions svg{width:15px;vertical-align:middle}
 header button:has(.noticeBadge){position:relative}
+.invActions .lockedDelete:disabled{background:#f2eae5;color:#735e57;opacity:1;cursor:not-allowed}
+.deleteReason{margin-top:12px;padding:12px;border-radius:12px;background:#ffefdf;color:#674433;font-size:14px;line-height:1.5}

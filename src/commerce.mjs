@@ -9,9 +9,19 @@ export function nearby(users,position,check){
   }).sort((a,b)=>a.meters-b.meters);
 }
 
-export function editProduct(users,p,id,b,check){
+export function pendingProducts(orders,owner){
+  const active=new Map();
+  for(const order of orders){
+    if(order.owner!==owner||order.cancel||order.times.length>=6)continue;
+    for(const item of order.items)active.set(item.id,order.id);
+  }
+  return active;
+}
+
+export function editProduct(users,p,id,b,check,active){
   check(users[id]?.category==="seller"&&p.owner===id,"Hanya pemilik toko yang dapat mengubah produk.");
   if(b.action==="deleteProduct"){
+    check(!active.has(p.id),"Produk masih dipesan di #PK"+active.get(p.id)+". Tunggu semua pesanan diterima pembeli atau dibatalkan.");
     p.deleted=true;
     p.stock=0;
     for(const user of users){

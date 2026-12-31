@@ -703,17 +703,18 @@ function show(v, k) {
             <div class="invDetails">
               <img src="${x.img}" alt="">
               <div><b>${esc(x.name)}</b><strong>${priceLabel(x)}</strong>
-              <small>${x.food?"Pasar Food · "+esc(x.food):cats[x.cat]} · Stok ${x.stock}</small></div>
+              <small>${x.food?"Pasar Food · "+esc(x.food):cats[x.cat]} · Stok ${x.stock} · Produk #${x.id}</small></div>
             </div>
             ${network ? B("Diskusi produk · "+(network.threads["product:"+x.id]?.comments.length||0),()=>show("detail",x.id),"link") : ""}
             <div class="invActions">
               ${B("Tambah stok", () => show("increase", x.id))}
               ${B("Atur total", () => show("stock", x.id))}
               ${B(I("percent")+" Atur diskon",()=>show("discount",x.id))}
-              ${B(I("trash-2")+" Hapus produk",()=>{
-                if(confirm("Hapus "+x.name+" dari katalog dan keranjang pembeli? Pesanan lama tetap tersimpan."))api("deleteProduct",{id:x.id},"seller")
+              ${x.blockingOrder ? '<button type="button" disabled class="lockedDelete">'+I("lock")+" Hapus produk</button>" : B(I("trash-2")+" Hapus produk",()=>{
+                if(confirm("Hapus "+x.name+" (produk #"+x.id+", stok "+x.stock+") dari katalog dan keranjang pembeli? Pesanan lama tetap tersimpan."))api("deleteProduct",{id:x.id},"seller")
               })}
             </div>
+            ${x.blockingOrder ? '<div class="deleteReason">Produk masih dipesan. Tunggu semua pesanan diterima pembeli atau dibatalkan. '+B("Lihat #PK"+x.blockingOrder,()=>show("track",x.blockingOrder),"link")+'</div>' : ""}
           </article>`).join("") || "<p>Tambahkan produk pertama untuk mengatur stok.</p>"}
         </div>`;
       }

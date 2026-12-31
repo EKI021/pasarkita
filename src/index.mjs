@@ -1,4 +1,4 @@
-import {publish,nearby,editProduct} from "./commerce.mjs";
+import {publish,nearby,editProduct,pendingProducts} from "./commerce.mjs";
 import {places} from "./places.mjs";
 import { delivery, visibleOrders, receiver } from "./delivery.mjs";
 import { connect } from "cloudflare:sockets";
@@ -399,7 +399,7 @@ async function beginActivation(profile, res) {
         check(current()===id);
       }
       // No await between BEGIN and COMMIT. Re-read state after password/image processing.
-      let s, users, products, orders, u, community, quote;
+      let s, users, products, orders, u, community, quote, active;
 
       ctx.storage.transactionSync(() => {
       s = read();
@@ -459,7 +459,8 @@ async function beginActivation(profile, res) {
       }
       if (["cart", "fav", "stock","discount","deleteProduct"].includes(a))
         check(Number.isSafeInteger(b.id) && p && !p.deleted,"Produk tidak tersedia.");
-      const promo=["discount","deleteProduct"].includes(a)&&editProduct(users,p,id,b,check);
+      active=u.category==="seller"?pendingProducts(orders,id):null;
+      const promo=["discount","deleteProduct"].includes(a)&&editProduct(users,p,id,b,check,active);
       const before=orders.length;
       if (a === "cart") check([1, -1].includes(b.delta));
       if (["shop","product"].includes(a)) check(u.category === "seller", "Gunakan akun penjual.");
@@ -564,7 +565,7 @@ async function beginActivation(profile, res) {
         notices:id===null?[]:db.prepare("SELECT seq,label,view,ref,time FROM notices WHERE audience IN (?,?) ORDER BY seq DESC LIMIT 50").all("u"+id,u.category||"buyer"),
         community,canIncreaseStock: true,
         providers:{...providers,places:!!this.placesKey},
-        products: products.map((p) => p.deleted ? {id:p.id,deleted:true,stock:0} : ({ ...p, shop: users[p.owner].shop, pickupReady: !!users[p.owner].pickup, ...(p.food ? {open:!!users[p.owner].foodOpen} : {}) })),
+        products: products.map((p) => p.deleted ? {id:p.id,deleted:true,stock:0} : ({ ...p, ...(p.owner===id&&active?.has(p.id)?{blockingOrder:active.get(p.id)}:{}), shop: users[p.owner].shop, pickupReady: !!users[p.owner].pickup, ...(p.food ? {open:!!users[p.owner].foodOpen} : {}) })),
         orders: visibleOrders(orders,id,users),
       });
     } catch (e) {
