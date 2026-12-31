@@ -16,7 +16,7 @@ document.addEventListener("change",e=>{
   if(!e.target.matches(".rolePicker input"))return;
   $("roleInfo").textContent={
     buyer:"Pilih produk, pesan makanan, dan pantau pengiriman. KTP tidak diperlukan.",
-    courier:"Ajukan verifikasi KTP setelah aktivasi. Hanya kurir yang disetujui dapat mengambil tugas.",
+    courier:"Daftarkan rekening pribadi dan KTP saat verifikasi setelah aktivasi. Hanya kurir yang disetujui dapat mengambil tugas.",
     seller:"Setelah aktivasi, simpan nama toko, lokasi, dan rekening. Ajukan verifikasi KTP sebelum menjual barang. QRIS opsional.",
     food:"Setelah aktivasi, isi nama dapur, lokasi, dan rekening. Ajukan verifikasi KTP sebelum menambah menu. QRIS opsional."
   }[e.target.value];

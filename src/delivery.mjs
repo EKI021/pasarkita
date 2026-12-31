@@ -62,7 +62,7 @@ export function delivery({s,id,b,db,check,str,now}){
     for(const [key,qty] of Object.entries(basket)){
       const {img,...p}=products[key],seller=users[p.owner];
       check(Boolean(p.food)===food,"Periksa jenis keranjang.");
-      check(!blocked(seller),"Mitra belum disetujui.");check(!p.deleted,"Produk tidak tersedia.");if(food)check(accepting(seller,now()),"Restoran sedang tutup. Silakan coba lagi nanti.");
+      check(!blocked(seller),"Mitra belum disetujui.");check(!p.hidden&&!p.deleted,"Produk tidak tersedia.");if(food)check(accepting(seller,now()),"Restoran sedang tutup. Silakan coba lagi nanti.");
       check(seller.pickup,seller.shop+" belum menyimpan titik jemput. Minta penjual membuka Toko Saya → Titik jemput toko, lalu hitung ulang ongkir.");
       check(p.stock>=qty,"Stok berubah. Periksa keranjang.");
       check(["COD","QRIS","Transfer"].includes(b.method),"Pilih metode pembayaran.");
@@ -135,7 +135,7 @@ export function delivery({s,id,b,db,check,str,now}){
   }
   check(buyer||seller||courier,"Anda bukan peserta pesanan.");
   if(a==="settle"){
-    check(n===6&&o.fee&&!o.settledAt&&(o.method==="COD"?seller:courier),"Penerimaan dana belum bisa dicatat.");
+    check(n===6&&o.fee&&!o.funded&&!o.settledAt&&(o.method==="COD"?seller:courier),"Penerimaan dana belum bisa dicatat.");
     o.settledAt=now();
   }
   if(a==="pay"){

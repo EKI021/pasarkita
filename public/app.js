@@ -456,7 +456,7 @@ function show(v, k) {
     case "shopReviews":
       t="Ulasan pelanggan";s=shopReviews();break;
     case "earnings":
-      t="Pendapatan";s=earnings();break;
+      t="Pendapatan";s=walletView()+earnings();break;
     case "driverSettings":
       t="Profil kurir";s=driverSettings();break;
     case "home":
@@ -521,6 +521,7 @@ function show(v, k) {
               )
             : " Stok habis");
       if(p.food&&u.category==="buyer")s+=B("Lihat menu restoran",()=>show("food",p.owner),"link")+(foodCount()?go("Keranjang Food","foodCart","link"):"");
+      s+=reportButton("product",k);
       if(network)s+='<div class="personRow">Penjual '+person(p.owner)+connect(p.owner)+'</div>'+conversation("product",k);
       break;
     case "foodCart":
@@ -993,7 +994,7 @@ function momentCard(x,i,full=false){
   return '<article class="moment">'+person(x.author)+' <small>'+when(x.time)+'</small>'+
     (x.video?'<video controls playsinline preload="metadata" src="'+src+'"></video>':'<img loading="lazy" alt="Foto unggahan" src="'+src+'">')+
     '<p>'+esc(x.caption)+'</p>'+conversation("post",i,full)+
-    (x.author===id?B("Hapus unggahan",()=>{if(confirm("Hapus unggahan dan komentarnya?"))api("social",{op:"delete",target:"post:"+i},"feed")}):"")+"</article>";
+    reportButton("post",i)+(x.author===id?B("Hapus unggahan",()=>{if(confirm("Hapus unggahan dan komentarnya?"))api("social",{op:"delete",target:"post:"+i},"feed")}):"")+"</article>";
 }
 function socialScreen(v,k){
   const personRow=i=>'<div class="personRow">'+person(i)+connect(i)+'</div>';

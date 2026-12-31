@@ -79,7 +79,7 @@ exports.apply=({s,id,b,media,db,check,str,limit,supportEmail})=>{
     }else{
       check(typeof target==="string" && /^(product|post):\d+$/.test(target));
       const n=Number(target.split(":")[1]), product=target.startsWith("product:");
-      check(product?products[n]&&!products[n].deleted:posts[n]&&!posts[n].deleted);
+      check(product?products[n]&&!products[n].hidden&&!products[n].deleted:posts[n]&&!posts[n].hidden&&!posts[n].deleted);
       const thread=threads[target]??={likes:[],comments:[],ratings:[]};
       const {likes,comments,ratings}=thread;
       if(op==="like"){
@@ -104,7 +104,7 @@ exports.apply=({s,id,b,media,db,check,str,limit,supportEmail})=>{
   const mine=x=>x.from===id||x.to===id;
   return {
     people:users.map((u,i)=>valid(i)&&(id!==null||u.shop||posts.some(p=>p.author===i))?{name:u.name,shop:u.shop,category:u.category,avatar:u.avatar,invites:u.invites!==false}:null),
-    posts,threads:Object.fromEntries(Object.entries(threads).map(([key,t])=>[key,{...t,likes:t.likes.length,liked:t.likes.includes(id)}])),
+    posts:posts.map(p=>p.hidden?{deleted:true}:p),threads:Object.fromEntries(Object.entries(threads).filter(([key])=>{const [type,i]=key.split(":");return !(type==="post"?posts:products)[i]?.hidden}).map(([key,t])=>[key,{...t,likes:t.likes.length,liked:t.likes.includes(id)}])),
     agent,support:support.filter(m=>agent||m.customer===id),
     friends:friends.filter(mine),messages:messages.filter(mine)
   };

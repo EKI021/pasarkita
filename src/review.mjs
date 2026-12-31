@@ -1,8 +1,9 @@
+import {restricted} from "./ops.mjs";
 import crypto from "node:crypto";
 import {imageType} from "./image.js";
 
 export const partner=u=>["seller","food","courier"].includes(u?.category);
-export const blocked=u=>partner(u)&&!!u.review&&u.review!=="approved";
+export const blocked=u=>restricted(u)||partner(u)&&!!u.review&&u.review!=="approved";
 export function setupReview(db,env){
   db.exec("CREATE TABLE IF NOT EXISTS partner_files(uid INTEGER PRIMARY KEY, body BLOB NOT NULL, expires INTEGER NOT NULL)");
   db.exec("CREATE TABLE IF NOT EXISTS review_log(seq INTEGER PRIMARY KEY, actor INTEGER, subject INTEGER, event TEXT, at INTEGER)");
@@ -34,9 +35,14 @@ export function review({db,s,id,b,policy,check,str}){
   const remove=uid=>db.prepare("DELETE FROM partner_files WHERE uid=?").run(uid);
   check(policy.ready,"Verifikasi sedang disiapkan pengelola.");
   if(b.action==="applyPartner"){
-    check(partner(u)&&!["approved","pending"].includes(u.review)&&b.consent===true);
+    check(partner(u)&&(!["approved","pending"].includes(u.review)||u.category==="courier"&&u.review==="approved"&&!u.bankVerified)&&b.consent===true);
     const name=str(b.legalName,100),address=str(b.legalAddress,250),nik=str(b.nik,16);
     check(/^\d{16}$/.test(nik)&&name.length>=2&&address.length>=5,"Periksa data sesuai KTP.");
+    if(u.category==="courier"){
+      const channel=str(b.channel,30),number=str(b.account,24),holder=str(b.holder,70);
+      check(/^ID_[A-Z0-9_]+$/.test(channel)&&/^\d{5,24}$/.test(number)&&holder.toLowerCase()===name.toLowerCase()&&!holder.includes("|"),"Cocokkan nama pemilik dengan KTP dan periksa nomor rekening.");
+      u.bank=[channel,number,holder].join(" | ");u.bankVerified=false;
+    }
     check(u.category==="courier"||u.bank&&u.shop,"Lengkapi toko dan rekening di pengaturan pembayaran.");
     check(typeof b.photo==="string"&&b.photo.length<=1100000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(b.photo),"Gunakan foto JPEG maksimal 800 KB.");
     const bytes=Buffer.from(b.photo.split(",")[1],"base64");
@@ -49,7 +55,7 @@ export function review({db,s,id,b,policy,check,str}){
   check(policy.admin(u,id)&&policy.valid(b.secret),"Akses developer ditolak.");
   if(b.op==="list"){
     const groups=["buyer","seller","courier","food"];
-    const rows=users.map((x,i)=>({id:i,name:x.name,shop:x.shop,category:x.category,status:partner(x)?x.review||"legacy":"buyer",revision:x.revision||""}));
+    const rows=users.map((x,i)=>({id:i,access:x.banned?"Blokir":restricted(x)?"Ditangguhkan":"Aktif",name:x.name,shop:x.shop,category:x.category,status:partner(x)?x.review||"legacy":"buyer",revision:x.revision||""}));
     const page=Number.isSafeInteger(b.page)&&b.page>0?b.page:0;
     const matches=rows.filter(x=>(!b.filter||x.category===b.filter||x.status===b.filter)&&
       (x.name+" "+x.shop+" #"+x.id).toLowerCase().includes(String(b.q||"").toLowerCase()));
@@ -73,8 +79,8 @@ export function review({db,s,id,b,policy,check,str}){
     }
     check(["approve","reject"].includes(b.op)&&db.prepare("SELECT 1 FROM review_log WHERE actor=? AND subject=? AND event='Dokumen dibuka' AND seq>(SELECT MAX(seq) FROM review_log WHERE subject=? AND event='Diajukan')").get(id,i,i),"Buka dokumen terlebih dahulu.");
     if(b.op==="approve"){
-      check(b.identity===true&&data.bank===(x.bank||"")&&(x.category==="courier"||b.bank===true),"Konfirmasi pemeriksaan identitas dan rekening.");
-      x.review="approved";x.reviewNote="";
+      check(b.identity===true&&data.bank===(x.bank||"")&&data.bank&&b.bank===true,"Konfirmasi pemeriksaan identitas dan rekening.");
+      x.bankVerified=true;x.review="approved";x.reviewNote="";
     }else{
       x.review="rejected";x.reviewNote=str(b.note,180);
     }

@@ -21,7 +21,7 @@ test("Empat peran melalui OTP dan transaksi PasarFood", async t => {
       return {toArray:()=>sql.prepare(q).all(...args)};
     }},
     transactionSync(fn){sql.exec("BEGIN");try{fn();sql.exec("COMMIT")}catch(e){sql.exec("ROLLBACK");throw e}}
-  }},{DEVELOPER_ACCOUNT:"2:buyer@example.test",DEVELOPER_KEY:"a".repeat(32),KTP_KEY:"b".repeat(64)});
+  }},{DEVELOPER_TOTP:"A".repeat(32),DEVELOPER_ACCOUNT:"2:buyer@example.test",DEVELOPER_KEY:"a".repeat(32),KTP_KEY:"b".repeat(64)});
   const url=new URL("https://example.test/api"), cookies={};
   let code;
   market.mail.smtp=market.mail.providers.email=true;
@@ -57,12 +57,13 @@ test("Empat peran melalui OTP dan transaksi PasarFood", async t => {
   await call("seller",{action:"kitchen",open:true},400);
   await call("food",dish,400);
   await call("courier",{action:"availability",online:true},400);
-  const admin={action:"developer",secret:"a".repeat(32),op:"list"};
+  const admin={code:new (require("otpauth").TOTP)({secret:"A".repeat(32)}).generate(),action:"developer",secret:"a".repeat(32),op:"list"};
+  await call("buyer",{...admin,code:""},400);
   await call("seller",admin,400);
   await call("buyer",{...admin,secret:"wrong"},400);
   assert.equal((await call("buyer")).u.developer,true);
   assert.equal((await call("food")).u.developer,undefined);
-  const apply={action:"applyPartner",nik:"0".repeat(16),legalName:"Uji",legalAddress:"Alamat uji",photo:"data:image/jpeg;base64,/9j/2Q==",consent:true};
+  const apply={holder:"Uji",channel:"ID_BCA",account:"12345678",action:"applyPartner",nik:"0".repeat(16),legalName:"Uji",legalAddress:"Alamat uji",photo:"data:image/jpeg;base64,/9j/2Q==",consent:true};
   await call("buyer",apply,400);
   for(const [target,role] of [[0,"food"],[1,"seller"],[3,"courier"]]){
     await call(role,apply);
@@ -92,6 +93,13 @@ test("Empat peran melalui OTP dan transaksi PasarFood", async t => {
   await market.alarm();
   assert.equal((await call("seller")).u.review,"required");
   await call("food",dish);
+  await call("buyer",{action:"report",kind:"product",target:0,reason:"Moderasi"});
+  const reports=(await call("buyer",admin)).reports;
+  assert.equal(reports.length,1);
+  await call("buyer",{...admin,op:"hide",kind:"product",target:0});
+  assert.equal((await call("buyer")).products[0].deleted,true);
+  await call("buyer",{...admin,op:"release",kind:"product",target:0});
+  await call("buyer",{...admin,op:"resolve",target:reports[0].id});
   await call("food",{action:"cart",id:0,delta:1},403);
   await call("food",{action:"availability",online:true},400);
   await call("buyer",{action:"cart",id:0,delta:1},400);
@@ -109,6 +117,28 @@ test("Empat peran melalui OTP dan transaksi PasarFood", async t => {
   await call("food",{action:"step",id,n:1,prep:15});
   await call("food",{action:"step",id,n:2});
   assert.equal((await call("courier",{action:"availability",online:true})).orders[0].offer,true);
+  await call("buyer",{...admin,op:"ban",target:0},400);
+  await call("buyer",{...admin,op:"suspend",target:1});
+  await call("seller",{action:"stock",id:0,stock:1},401);
+  await call("buyer",{...admin,op:"restore",target:1});
+  const state=JSON.parse(sql.prepare("SELECT data FROM market WHERE id=1").get().data);
+  state.orders.unshift({...state.orders[0],method:"Transfer",payment:"paid",times:Array(6).fill(Date.now()),id:9999,courier:3,fee:12000});
+  sql.prepare("UPDATE market SET data=? WHERE id=1").run(JSON.stringify(state));
+  await call("buyer",{...admin,op:"fund",target:9999,fee:12000});
+  await call("buyer",{...admin,op:"fund",target:9999,fee:12000},400);
+  await call("courier",{action:"settle",id:9999},400);
+  const withdraw={action:"withdraw",amount:12000,account:"99999999"};
+  await call("courier",withdraw,400);
+  market.config43.PAYOUT_ENABLED="yes";market.config43.XENDIT_KEY="test";
+  let requests=0;
+  t.mock.method(globalThis,"fetch",async(url,opts)=>{
+    requests++;const body=JSON.parse(opts.body);
+    if(body.channel_properties.account_number!=="12345678")return Response.error();
+    return Response.json({...body,id:"payout-123",status:"SUCCEEDED"});
+  });
+  const result=await call("courier",withdraw);
+  assert.equal(result.u.wallet.history[0].status,"SUCCEEDED");
+  await call("courier",withdraw,400);assert.equal(requests,1);
 });
 test("Batas waktu dapur lintas hari dan zona",async()=>{
   const {accepting,schedule}=await import("./src/kitchen.mjs");

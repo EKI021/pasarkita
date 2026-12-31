@@ -60,3 +60,9 @@
 #panel .reviewCheck{display:flex;align-items:center;gap:12px}
 #panel .reviewCheck input{width:20px;min-width:20px;height:20px;accent-color:#ad2353}
 #devResults{scroll-margin-top:80px}
+#devResults details{padding:14px 0;border-bottom:1px solid #efd4cc;overflow-wrap:anywhere}
+#devResults summary{cursor:pointer;color:#932043;font-weight:700}
+.growth{display:flex;gap:3px;overflow:auto}
+.growth div{display:flex;flex-direction:column;align-items:center;font-size:13px;flex:1}
+.growth meter{writing-mode:vertical-lr;transform:rotate(180deg);height:90px;width:16px}
+.growth meter::-webkit-meter-optimum-value{background:#b92855}

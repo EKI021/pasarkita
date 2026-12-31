@@ -146,10 +146,11 @@ function orderStatus(o){
 function courierSummary(){
   const done=orders.filter(x=>x.courier===id&&x.times.length===6);
   const sum=list=>rp(list.reduce((v,x)=>v+(x.fee||0),0));
-  return '<section class="deliveryCard"><small>'+done.length+' pengantaran selesai</small><strong>Ongkir '+sum(done)+'</strong>Belum diterima dari toko · '+sum(done.filter(x=>x.method!=="COD"&&!x.settledAt))+'</section>';
+  return '<section class="deliveryCard"><small>'+done.length+' pengantaran selesai</small><strong>Ongkir '+sum(done)+'</strong>Belum diterima dari toko · '+sum(done.filter(x=>x.method!=="COD"&&!x.funded&&!x.settledAt))+'</section>';
 }
 function settlement(o){
   if(!o.fee||o.cancel||o.times.length!==6||o.buyer===id)return "";
+  if(o.funded)return '<p>Ongkir '+(o.settledAt?"telah dicairkan":"dikelola PasarKita")+'. Jangan bayar ulang.</p>';
   const cod=o.method==="COD", amount=cod?o.total-o.fee:o.fee;
   const receiver=(cod?o.owner:o.courier)===id;
   return '<section class="deliveryCard"><strong>'+(cod?"Setoran kurir ke toko":"Ongkir toko ke kurir")+' · '+rp(amount)+'</strong>'+
