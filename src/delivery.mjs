@@ -1,3 +1,4 @@
+import {merchant,requiresBank,accepting} from "./kitchen.mjs";
 import {imageType} from "./image.js";
 import crypto from "node:crypto";
 
@@ -23,7 +24,7 @@ export function receiver(b,check,str,required=true){
 export function delivery({s,id,b,db,check,str,now}){
   const {users,products,orders}=s,u=users[id],a=b.action;
   if(a==="pickup"||a==="dispatch"){
-    check(u.category==="seller"&&u.shop,"Buka toko terlebih dahulu.");
+    check(merchant(u)&&u.shop,"Buka toko terlebih dahulu.");
     const recent=u.pickupHistory||[];
     if(u.pickup)recent.unshift({pin:u.pickup,address:u.pickupAddress||""});
     u.pickup=point(b.pickup,check);
@@ -34,7 +35,11 @@ export function delivery({s,id,b,db,check,str,now}){
     u.pickupHistory=[{pin:u.pickup,address:u.pickupAddress||""},...recent]
       .filter((entry,i,list)=>list.findIndex(x=>x.pin===entry.pin)===i).slice(0,5);
     if(a==="pickup")return;
-    u.bank=b.bank?.trim()?str(b.bank,150):"";
+    if(requiresBank(u)){
+      const bank=str(b.bankName,45),number=str(b.bankNumber,24),holder=str(b.bankHolder,70);
+      check(/^\d{5,24}$/.test(number)&&![bank,holder].some(x=>/[<>|]/.test(x)),"Periksa nama bank, nomor rekening, dan nama pemilik.");
+      u.bank=[bank,number,holder].join(" | ");
+    }else u.bank=b.bank?.trim()?str(b.bank,150):"";
     if(b.removeQR) delete u.qris;
     if(b.img){
       check(typeof b.img==="string"&&b.img.length<2500000,"Ukuran QRIS terlalu besar.");
@@ -56,7 +61,7 @@ export function delivery({s,id,b,db,check,str,now}){
     for(const [key,qty] of Object.entries(basket)){
       const {img,...p}=products[key],seller=users[p.owner];
       check(Boolean(p.food)===food,"Periksa jenis keranjang.");
-      check(!p.deleted,"Produk tidak tersedia.");if(food)check(seller.foodOpen,"Restoran sedang tutup. Silakan coba lagi nanti.");
+      check(!p.deleted,"Produk tidak tersedia.");if(food)check(accepting(seller,now()),"Restoran sedang tutup. Silakan coba lagi nanti.");
       check(seller.pickup,seller.shop+" belum menyimpan titik jemput. Minta penjual membuka Toko Saya → Titik jemput toko, lalu hitung ulang ongkir.");
       check(p.stock>=qty,"Stok berubah. Periksa keranjang.");
       check(["COD","QRIS","Transfer"].includes(b.method),"Pilih metode pembayaran.");

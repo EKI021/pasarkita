@@ -107,7 +107,7 @@ function pickupStatus(){
 function merchantSettings(){
   return form("dispatch",pickupFields()+
     '<h3>Pembayaran toko</h3><p>COD selalu tersedia. Untuk metode lain, isi data penerima dan periksa mutasi sebelum mengemas.</p>'+
-    '<label>Transfer • Bank, nomor rekening, nama pemilik<input name="bank" maxlength="150" value="'+esc(u.bank||"")+'"></label>'+
+    bankFields()+
     (u.qris?'<img class="qrPay" alt="QRIS toko" src="/moments/'+u.qris+'"><label>Hapus QRIS<input type="checkbox" name="removeQR"></label>':"")+
     '<label>QRIS statis resmi toko • opsional<input type="file" name="img" accept="image/jpeg,image/png,image/webp"></label>'+
     '<small>Unggah hanya QRIS merchant untuk dibagikan ke pembeli. Jangan unggah data rahasia.</small>',"Simpan pengaturan","seller");
@@ -156,8 +156,8 @@ function settlement(o){
     (o.settledAt?"Diterima "+when(o.settledAt):"Serahkan dana langsung. PasarKita hanya mencatat konfirmasi."+
     (receiver?B("Konfirmasi penerimaan",()=>{if(confirm("Sudah menerima "+rp(amount)+"?"))api("settle",{id:o.id},"track",o.id)},"primary"):""))+'</section>';
 }
-function orderList(){
-  const list=u.category==="courier"?[...offers(),...orders.filter(o=>!o.offer)]:orders;
+function orderList(subset){
+  const list=subset??(u.category==="courier"?[...offers(),...orders.filter(o=>!o.offer)]:orders);
   return list.map(o=>'<section class="deliveryCard"><small>'+(o.food?"Pasar Food · ":"")+'#PK'+o.id+' · '+esc(o.shop||network.people[o.owner]?.shop||"Toko")+'</small><strong>'+orderStatus(o)+'</strong>'+
     (o.offer?esc(o.method)+" · "+distanceLabel(o.meters)+" · Ongkir "+rp(o.fee||0)+
        (o.away!=null?"<small>Ke toko sekitar "+distanceLabel(o.away)+"</small>":"")+
@@ -223,13 +223,13 @@ async function refreshOrders(){
     const text=receiveNotices(d);
     const catalogChanged=JSON.stringify(d.products)!==JSON.stringify(products)||
       JSON.stringify(d.community.people)!==JSON.stringify(network.people);
-    if(!text&&!changed&&!dmChanged&&!supportChanged&&!catalogChanged&&u.online===d.u.online&&u.sound===d.u.sound)return;
+    if(!text&&!changed&&!dmChanged&&!supportChanged&&!catalogChanged&&u.accepting===d.u.accepting&&u.online===d.u.online&&u.sound===d.u.sound)return;
     u=d.u;orders=d.orders;network=d.community;products=d.products;
     render();
     const panel=$("panel");
     if(!panel.open){if(text)note(text);return}
     if(view==="directory")listShops();
-    if(!panels.dirty()&&["cart","foodCart","detail","fav","profile","food","orders","track","alerts","dm","seller","orderChat","inbox","support"].includes(view)&&!panel.querySelector("input:focus,textarea:focus,details.reviews[open],#proofBox img")&&
+    if(!panels.dirty()&&["cart","foodCart","detail","fav","profile","food","lane","orders","track","alerts","dm","seller","orderChat","inbox","support"].includes(view)&&!panel.querySelector("input:focus,textarea:focus,details.reviews[open],#proofBox img")&&
        ![...panel.querySelectorAll("input,textarea")].some(x=>x.type!=="hidden"&&x.value)){
       const scroll=panel.scrollTop;
       show(view,key);

@@ -13,7 +13,7 @@ function mountGoogle(target) {
           callback: ({ credential }) => {
             if (!$("panel").open || !["login", "register"].includes(view))
               return;
-            const category = $("panel").querySelector("[name=category]")?.value;
+            const category = $("panel").querySelector("[name=category]:checked")?.value;
             api("google", { credential, intent: view, category }, "home");
           },
         });
@@ -145,7 +145,7 @@ $("panel").addEventListener("close",()=>selectTab("home"));
 function navigation(seller){
   el(
     "mobile",
-    (u.category==="courier"?[["house","Beranda","home"],["package","Tugas","orders"],["wallet","Pendapatan","earnings"],["message-circle","Chat","inbox"],["user","Akun","account"]]:seller ? [["house","Beranda","home"],["store","Produk","seller"],["package","Pesanan","orders"],["message-circle","Chat","inbox"],["user","Akun","account"]] : [
+    (u.category==="courier"?[["house","Beranda","home"],["package","Tugas","orders"],["wallet","Pendapatan","earnings"],["message-circle","Chat","inbox"],["user","Akun","account"]]:seller ? [["house","Beranda","home"],[isKitchen()?"utensils":"store",isKitchen()?"Menu":"Produk","seller"],["package","Pesanan","orders"],["message-circle","Chat","inbox"],["user","Akun","account"]] : [
       ["house", "Beranda", "home"],
       ["layout-grid", "Kategori", "cats"],
       ["shopping-cart", "Keranjang", "cart"],
@@ -211,7 +211,7 @@ async function api(action, data = {}, dest, k) {
       sessionStorage.removeItem("activation");
     }
     if (action === "verify" || action === "google") {
-      dest = u.category === "seller" && !u.shop ? "seller" : "home";
+      dest = isMerchant() && !u.shop ? "seller" : "home";
       note("Email terverifikasi. Akun Anda aktif.");
     }
     document.body.classList.toggle("signedOut", !!appMode && id === null);
@@ -230,7 +230,7 @@ async function api(action, data = {}, dest, k) {
       document.body.prepend(flag);
     }
     if (dest) show(dest, k);
-    if(action==="pickup"||action==="dispatch")$("orderNotice").textContent="Titik jemput tersimpan. Pembeli bisa menghitung ongkir.";
+    if(action==="pickup"||action==="dispatch")$("orderNotice").textContent="Titik jemput tersimpan.";
     if(!network && action==="social")throw Error("Jalankan server versi 1.2.0.");
 
     if (!openedLink && network) {
@@ -269,7 +269,8 @@ function note(s) {
 }
 function render() {
   const inboxButton=id==null?"":'<button class="chatLaunch" aria-label="Chat" data-view="inbox">'+I("message-circle")+'Chat</button>';
-  const seller=u.category==="seller";
+  const seller=isMerchant();
+  document.body.classList.toggle("foodMode",isKitchen());
   navigation(seller);
   selectTab($("panel").open?view:"home");
   document.body.classList.toggle("sellerMode",seller);
@@ -280,10 +281,10 @@ function render() {
   if(!driver)stopDriver();
   if(seller||driver){
     el("head",'<div class="bar"><button id="logo" data-view="home"><img alt="" width="36" src="logo.svg">PasarKita</button>'+
-      '<span class="roleLabel">'+(seller?"Penjual":"Kurir")+'</span><div class="push"></div>'+inboxButton+
+      '<span class="roleLabel">'+(isKitchen()?"PasarFood":seller?"Penjual":"Kurir")+'</span><div class="push"></div>'+inboxButton+
       '<button aria-label="Notifikasi" data-view="alerts">'+I("bell")+bellCount()+'</button>'+
       go((u.avatar?'<img class="courierFace" alt="" src="'+esc(u.avatar)+'">':I("user"))+" Akun","account","avatar")+'</div>');
-    if(driver)driverDashboard();else sellerDashboard();
+    if(driver)driverDashboard();else if(isKitchen())kitchenDashboard();else sellerDashboard();
     el("grid","");
     icons();
     return;
@@ -386,6 +387,7 @@ async function submitForm(e, a, d, k) {
     delete data.confirm;
     data.token=resetToken;
   }
+  if(a==="hours")data.zone=Number(data.zone);
   if(a==="privacy")data.invites=!!data.invites;
   if(a==="editProfile"){
     if(!data.img?.size)delete data.img;
@@ -429,7 +431,7 @@ const item = (p, extra = "") =>
 const empty = "<p>Belum ada data.</p>",
   state = (o) => (o.cancel ? "Dibatalkan" : statusList[o.times.length - 1]);
 function show(v, k) {
-  if(["courier","seller"].includes(u?.category)&&["cart","foodCart","checkout","foodCheckout","confirmOrder","fav","address","food","cats"].includes(v))v=u.category==="seller"?"seller":"home";
+  if(["courier","seller","food"].includes(u?.category)&&["cart","foodCart","checkout","foodCheckout","confirmOrder","fav","address","food","cats"].includes(v))v=isMerchant()?"seller":"home";
   if (
     id === null &&
     !["forgot","reset","sent","food", "detail", "post", "cats", "home", "login", "register", "verify"].includes(v)
@@ -489,7 +491,8 @@ function show(v, k) {
     case "food":
       t="Pasar Food";s=foodScreen(k);break;
     case "newDish":
-      if(!u.foodOpen)return show("seller");
+      if(!isKitchen()&&!u.foodOpen)return show("seller");
+      if(needsSetup())return show(u.shop?"dispatch":"seller");
       t="Tambah menu";s=menuEditor();break;
     case "directory":
       t="Daftar toko";s=shopDirectory();break;
@@ -501,14 +504,14 @@ function show(v, k) {
       t = p.food?"Detail menu":"Detail Produk";
       s =
         `<img class=detail src="${p.img}"><h3>${esc(p.name)}</h3><div class=price>${priceLabel(p)}</div><p>${esc(p.shop)} · ${p.food?esc(p.food)+" · "+p.prep+" menit":cats[p.cat]} · Stok ${p.stock}</p><p>${esc(p.desc || "")}</p>` +
-        (["seller","courier"].includes(u.category)?"":B(
+        (["seller","courier","food"].includes(u.category)?"":B(
           I("heart") +
             (u.fav.includes(k) ? "Hapus dari favorit" : "Simpan favorit"),
           () => api("fav", { id: k }, "detail", k),
         )) +
         (p.owner === id
           ? go("Kelola produk", "seller", "primary")
-          : ["seller","courier"].includes(u.category)?"":p.food&&!p.open?" Restoran tutup sementara":p.stock
+          : ["seller","courier","food"].includes(u.category)?"":p.food&&!p.open?" Restoran tutup sementara":p.stock
             ? B(
                 "Tambah ke Keranjang",
                 () => api("cart", { id: k, delta: 1 }, p.food?"foodCart":"cart"),
@@ -558,11 +561,12 @@ function show(v, k) {
     case "confirmOrder":
       t="Periksa pesanan"; s=checkoutDetails();break;
     case "pickup":
-      if(u.category!=="seller"||!u.shop)return show("seller");
+      if(!isMerchant()||!u.shop)return show("seller");
       t="Titik jemput toko";
       s=form("pickup",pickupFields(),"Simpan titik jemput","seller");
       break;
     case "dispatch":
+      if(!isMerchant()||!u.shop)return show("seller");
       t="Pengiriman & pembayaran";s=merchantSettings();break;
     case "account": case "settings": case "privacy": case "editProfile": case "security": case "sessions":
       [t,s]=accountPage(v);break;
@@ -612,9 +616,7 @@ function show(v, k) {
       t = v === "login" ? "Masuk" : "Daftar akun";
       {
         const registering = v === "register";
-        const category = registering
-          ? '<label>Jenis akun<select required name="category"><option value="">Pilih jenis akun</option><option value="buyer">Pembeli</option><option value="seller">Penjual</option><option value="courier">Kurir</option></select></label>'
-          : "";
+        const category = registering ? rolePicker() : "";
         const googleButton = providers.googleId
           ? '<div id="googleButton" class="googleButton">' +
             (registering
@@ -666,15 +668,21 @@ function show(v, k) {
         "home",
       );
       break;
+    case "hours":
+      if(!isKitchen()||!u.shop)return show("home");
+      t="Jam buka dapur";s=hoursEditor();break;
+    case "lane":
+      if(!isKitchen())return show("home");
+      t=lanes[k];s=orderList(kitchenOrders(k));break;
     case "seller":
-      if (u.category !== "seller") {
+      if (!isMerchant()) {
         t = "Akses penjual";
         s = "<p>Masuk dengan akun Penjual untuk membuka toko dan menambahkan produk.</p>";
         break;
       }
-      t = esc(u.shop || "Mulai Berjualan");
+      t = esc(u.shop || (isKitchen()?"Daftarkan dapur":"Mulai Berjualan"));
       if (!u.shop) {
-        s = form("shop", field("shop", "Nama toko"), "Buka Toko", "seller");
+        s = form("shop", field("shop", isKitchen()?"Nama dapur":"Nama toko"), "Simpan nama", (isKitchen()||u.goodsOnly)?"dispatch":"seller");
         break;
       }
       {
@@ -686,9 +694,9 @@ function show(v, k) {
           ${go("Pesanan toko · "+orders.filter(x=>x.owner===id&&!x.cancel&&x.times.length<6).length, "orders")}</div>
           ${pickupStatus()}
           ${go("Pengiriman & pembayaran","dispatch","stockBtn")}
-          ${kitchenTools()}
-          ${go("+ Tambah Produk", "add", "primary")}
-          <h3>Produk dan stok <small>${mine.length}</small></h3>
+          ${isKitchen()||u.goodsOnly?"":kitchenTools()}
+          ${needsSetup()?"":isKitchen()?go("+ Tambah menu","newDish","primary"):go("+ Tambah Produk", "add", "primary")}
+          <h3>${isKitchen()?"Menu dan porsi":"Produk dan stok"} <small>${mine.length}</small></h3>
           ${mine.map(x => `<article class="invCard">
             <div class="invDetails">
               <img src="${x.img}" alt="">
@@ -705,7 +713,7 @@ function show(v, k) {
               })}
             </div>
             ${x.blockingOrder ? '<div class="deleteReason">Produk masih dipesan. Tunggu semua pesanan diterima pembeli atau dibatalkan. '+B("Lihat #PK"+x.blockingOrder,()=>show("track",x.blockingOrder),"link")+'</div>' : ""}
-          </article>`).join("") || "<p>Tambahkan produk pertama untuk mengatur stok.</p>"}
+          </article>`).join("") || (isKitchen()?"<p>Belum ada menu di dapur.</p>":"<p>Tambahkan produk pertama untuk mengatur stok.</p>")}
         </div>`;
       }
       break;
@@ -729,6 +737,7 @@ function show(v, k) {
       break;
     case "add":
       if (u.category !== "seller" || !u.shop) return show("seller");
+      if(needsSetup())return show("dispatch");
       t = "Tambah Produk";
       s = form(
         "product",
@@ -747,7 +756,7 @@ function show(v, k) {
     case "alerts":
       t="Notifikasi";s=notificationCenter();break;
     case "orders":
-      t=u.category==="courier"?"Tugas pengiriman":u.category==="seller"?"Pesanan toko":"Pesanan";
+      t=u.category==="courier"?"Tugas pengiriman":isKitchen()?"Pesanan dapur":u.category==="seller"?"Pesanan toko":"Pesanan";
       s=B("Perbarui",()=>api(undefined,{},v),"link")+orderList();
       break;
     case "forgot":
@@ -847,15 +856,7 @@ function show(v, k) {
   if((v==="checkout"||v==="foodCheckout")&&checkoutDraft)$("panel").querySelector("select").value=checkoutDraft.method;
   updateCountdown();
   const target = $("googleButton");
-  if (target) {
-    const selector = $("panel").querySelector("[name=category]");
-    if (selector)
-      selector.onchange = () => {
-        if (selector.value) mountGoogle(target);
-        else target.textContent = "Pilih jenis akun terlebih dahulu.";
-      };
-    else mountGoogle(target);
-  }
+  if(target&&v!=="register")mountGoogle(target);
   $("panel").scrollTop = v==="dm"?$("panel").scrollHeight:0;
 }
 $("panel").onclick = (e) => {
@@ -1011,7 +1012,7 @@ function socialScreen(v,k){
   }
   if(v==="profile"){
     title=nick(k);
-    html+='<div class="personRow">'+esc(peer.shop||({buyer:"Pembeli",seller:"Penjual",courier:"Kurir"}[peer.category]||"Anggota"))+connect(k)+'</div>';
+    html+='<div class="personRow">'+esc(peer.shop||({buyer:"Pembeli",seller:"Penjual",food:"PasarFood",courier:"Kurir"}[peer.category]||"Anggota"))+connect(k)+'</div>';
     if(peer.avatar)html+='<img class="courierFace" alt="Foto profil" src="'+esc(peer.avatar)+'">';
     html+=products.filter(p=>!p.deleted&&p.owner===k).map(p=>item(p,B("Lihat produk",()=>show("detail",p.id)))).join("");
   }

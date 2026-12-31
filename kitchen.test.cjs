@@ -1,0 +1,87 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { DatabaseSync } = require("node:sqlite");
+const { registerHooks } = require("node:module");
+
+test("Empat peran melalui OTP dan transaksi PasarFood", async t => {
+  const hooks = registerHooks({
+    resolve(name, ctx, next) {
+      if (["cloudflare:workers","cloudflare:sockets"].includes(name))
+        return { shortCircuit:true, url:"data:text/javascript,export class DurableObject{constructor(ctx){this.ctx=ctx}} export function connect(){}" };
+      return next(name,ctx);
+    }
+  });
+  t.after(()=>hooks.deregister());
+  const {Market} = await import("./src/index.mjs");
+  const sql = new DatabaseSync(":memory:");
+  t.after(()=>sql.close());
+  const market = new Market({ storage:{
+    sql:{exec(q,...args){
+      if(!args.length && !/^select/i.test(q)) return sql.exec(q);
+      return {toArray:()=>sql.prepare(q).all(...args)};
+    }},
+    transactionSync(fn){sql.exec("BEGIN");try{fn();sql.exec("COMMIT")}catch(e){sql.exec("ROLLBACK");throw e}}
+  }},{});
+  const url=new URL("https://example.test/api"), cookies={};
+  let code;
+  market.mail.smtp=market.mail.providers.email=true;
+  market.otp=require("./src/otp.js")(market.db,market.mail,async(_,email,text)=>{
+    code=text.match(/\b\d{6}\b/)[0];
+  });
+  async function call(role,body={},status=200){
+    const response=await market.api(new Request(url,{method:"POST",headers:{
+      "content-type":"application/json","x-pasar":"1",origin:url.origin,cookie:cookies[role]||""
+    },body:JSON.stringify(body)}),url);
+    const data=await response.json();
+    assert.equal(response.status,status,data.error||body.action);
+    if(response.headers.has("set-cookie"))cookies[role]=response.headers.get("set-cookie").split(";")[0];
+    return data;
+  }
+  for(const category of ["food","seller","buyer","courier"]){
+    const {challenge}=await call(category,{action:"register",name:category,email:category+"@example.test",password:"Test123!",category});
+    assert.ok(challenge);
+    const {u}=await call(category,{action:"verify",challenge,code,category:"buyer"});
+    assert.equal(u.category,category);
+  }
+  const dispatch={action:"dispatch",pickup:"-6,106",pickupAddress:"Dapur",bankName:"Bank",bankHolder:"Pengujian",bankNumber:"00000000"};
+  const img="data:image/png;base64,"+require("node:fs").readFileSync("public/c0.png").toString("base64");
+  const product={action:"product",name:"Uji",desc:"Uji",price:"12000",stock:"5",cat:"2",img};
+  const dish={...product,food:"Camilan",prep:"10"};
+  for(const role of ["food","seller"]){
+    await call(role,{action:"shop",shop:role});
+    await call(role,{...dispatch,bankNumber:""},400);
+    await call(role,role==="food"?dish:product,400);
+    await call(role,dispatch);
+    await call(role,role==="food"?product:dish,400);
+  }
+  await call("seller",{action:"kitchen",open:true},400);
+  await call("food",dish);
+  await call("food",{action:"cart",id:0,delta:1},403);
+  await call("food",{action:"availability",online:true},400);
+  await call("buyer",{action:"cart",id:0,delta:1},400);
+  await call("food",{action:"kitchen",open:true});
+  await call("buyer",{action:"cart",id:0,delta:1});
+  const order={action:"quote",basket:"food",cart:'{"0":1}',method:"COD",destination:"-6.02,106",recipient:"Uji",address:"Rumah"};
+  const {signature}=await call("buyer",order);
+  await call("food",{action:"kitchen",open:false});
+  await call("buyer",{...order,action:"checkout",signature},400);
+  await call("food",{action:"kitchen",open:true});
+  const {orders}=await call("buyer",{...order,action:"checkout",signature});
+  const id=orders[0].id;
+  assert.equal((await call("seller")).orders.length,0);
+  assert.equal((await call("food")).orders[0].id,id);
+  await call("food",{action:"step",id,n:1,prep:15});
+  await call("food",{action:"step",id,n:2});
+  assert.equal((await call("courier",{action:"availability",online:true})).orders[0].offer,true);
+});
+test("Batas waktu dapur lintas hari dan zona",async()=>{
+  const {accepting,schedule}=await import("./src/kitchen.mjs");
+  const h=schedule({start:"22:00",end:"02:00",zone:7},assert.ok);
+  const open=(hour,zone=7)=>accepting({foodOpen:true,hours:{...h,zone}},Date.UTC(2026,1,1,hour));
+  assert.equal(open(14),false);
+  assert.equal(open(14,8),true);
+  assert.equal(open(13,9),true);
+  assert.equal(open(18),true);
+  assert.equal(open(19),false);
+  assert.throws(()=>schedule({...h,end:"24:00"},assert.ok));
+});

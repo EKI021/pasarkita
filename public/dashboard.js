@@ -15,7 +15,7 @@ function sellerDashboard(){
     '<div class="storeLayout"><div><section class="shopHero"><div>Penjualan hari ini<strong>'+rp(daily[6])+'</strong></div><img alt="" src="rose-1.webp"></section>'+
     '<div class="counts">'+go(I("package")+'<span>Pesanan baru<b>'+pending.length+'</b></span>',"orders")+
     go(I("tag")+'<span>Produk aktif<b>'+mine.length+'</b></span>',"seller")+'</div></div><div class="storeLinks">'+
-    (u.shop?go(I("plus")+" Tambah produk","add","primary")+
+    (u.shop?(needsSetup()?go("Lengkapi lokasi & rekening","dispatch","primary"):go(I("plus")+" Tambah produk","add","primary"))+
     dashboardRow("boxes","Kelola stok","seller")+dashboardRow("map-pin","Alamat toko","pickup")+
     dashboardRow("truck","Pengiriman & pembayaran","dispatch")+dashboardRow("clipboard-list","Semua pesanan","orders")+
     dashboardRow("star","Ulasan pelanggan","shopReviews")+

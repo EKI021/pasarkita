@@ -1,3 +1,4 @@
+import {merchant,requiresBank,schedule,accepting} from "./kitchen.mjs";
 import {publish,nearby,editProduct,pendingProducts} from "./commerce.mjs";
 import {places} from "./places.mjs";
 import { delivery, visibleOrders, receiver } from "./delivery.mjs";
@@ -13,7 +14,7 @@ import { imageType } from "./image.js";
 import { verifyGoogle } from "./google.js";
 import { openDb } from "./db.js";
 
-const categories = ["buyer", "seller", "courier"];
+const categories = ["buyer", "seller", "courier", "food"];
 const now = Date.now, ttl = 8 * 3600000;
 function validatePassword(password){
   check(typeof password==="string"&&password.length<=128&&
@@ -205,7 +206,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
+            "hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -258,7 +259,7 @@ async function beginActivation(profile, res) {
       }
       if (a && !auth && a !== "logout" && id === null)
         return res.status(401).json({ error: "Silakan masuk kembali" });
-      if(["cart","fav","address","quote","checkout"].includes(a)&&["seller","courier"].includes(read().users[id]?.category))
+      if(["cart","fav","address","quote","checkout"].includes(a)&&["seller","food","courier"].includes(read().users[id]?.category))
         return res.status(403).json({error:"Gunakan akun pembeli untuk berbelanja."});
       if(a==="proof"){
         const order=read().orders.find(o=>o.id===b.id);
@@ -268,7 +269,7 @@ async function beginActivation(profile, res) {
       }
       if(a==="places"){
         const user=read().users[id];
-        if(user?.category!=="seller"||!user.shop)return res.status(403).json({error:"Khusus pemilik toko."});
+        if(!merchant(user)||!user.shop)return res.status(403).json({error:"Khusus pemilik toko."});
         check(this.placesKey,"Pencarian belum aktif.");
         check(limit("places:"+id,35)&&limit("places:total",120),"Tunggu satu menit sebelum mencari lagi.");
         return res.json(await places(this.placesKey,b,check));
@@ -310,6 +311,7 @@ async function beginActivation(profile, res) {
           email,
           name: String(claims.name || email.split("@")[0]).slice(0, 40),
           category: b.category,
+            goodsOnly: b.category==="seller",
         };
       } else if (a === "verify") {
         activation = otp.verify(b.challenge, b.code);
@@ -356,6 +358,7 @@ async function beginActivation(profile, res) {
             salt,
             hash: digest.toString("hex"),
             category: b.category,
+            goodsOnly: b.category==="seller",
           };
           if (pending)
             check(
@@ -380,7 +383,7 @@ async function beginActivation(profile, res) {
       }
       if (a === "product") {
         const seller = read().users[id];
-        check(seller?.category === "seller" && seller.shop, "Gunakan akun penjual dengan toko aktif.");
+        check(merchant(seller) && seller.shop, "Gunakan akun penjual dengan toko aktif.");
         check(["string","number"].includes(typeof b.cat) && /^(?:[0-9]|1[01])$/.test(b.cat), "Pilih kategori produk.");
         check(
             typeof b.img === "string" &&
@@ -483,11 +486,11 @@ async function beginActivation(profile, res) {
       }
       if (["cart", "fav", "stock","discount","deleteProduct"].includes(a))
         check(Number.isSafeInteger(b.id) && p && !p.deleted,"Produk tidak tersedia.");
-      active=u.category==="seller"?pendingProducts(orders,id):null;
+      active=merchant(u)?pendingProducts(orders,id):null;
       const promo=["discount","deleteProduct"].includes(a)&&editProduct(users,p,id,b,check,active);
       const before=orders.length;
       if (a === "cart") check([1, -1].includes(b.delta));
-      if (["shop","product"].includes(a)) check(u.category === "seller", "Gunakan akun penjual.");
+      if (["shop","product"].includes(a)) check(merchant(u), "Gunakan akun penjual.");
       if (a === "shop")
         check(
           !u.shop &&
@@ -504,8 +507,14 @@ async function beginActivation(profile, res) {
       }
       if (a === "address") Object.assign(u,receiver({...b,recipient:b.recipient===undefined?(u.recipient||u.name):b.recipient},check,str,false));
       if (a === "shop" && !u.shop) u.shop = str(b.shop, 45);
+      if(a==="hours"){
+        check(u.category==="food"&&u.shop,"Khusus dapur PasarFood.");
+        u.hours=schedule(b,check);if(!u.hours)u.foodOpen=false;
+      }
       if (a === "kitchen") {
-        check(u.category==="seller" && u.shop && u.pickup, "Atur titik jemput toko terlebih dahulu.");
+        check(!u.goodsOnly,"Gunakan akun PasarFood untuk mengelola dapur.");
+        check(!b.open||!requiresBank(u)||u.bank,"Lengkapi rekening terlebih dahulu.");
+        check(merchant(u) && u.shop && u.pickup, "Atur titik jemput toko terlebih dahulu.");
         check(typeof b.open==="boolean","Pilih status restoran.");
         u.foodOpen=b.open;
       }
@@ -517,7 +526,7 @@ async function beginActivation(profile, res) {
         check(p.owner !== id, "Gunakan akun pembeli untuk produk sendiri");
         const basket = p.food ? (u.foodCart ??= {}) : u.cart;
         if(p.food && b.delta===1){
-          check(users[p.owner].foodOpen, "Restoran sedang tutup.");
+          check(accepting(users[p.owner],now()), "Restoran sedang tutup.");
           check(Object.keys(basket).every(k=>products[k].owner===p.owner),
             "Selesaikan atau kosongkan pesanan restoran sebelumnya di Keranjang Food.");
         }
@@ -527,8 +536,11 @@ async function beginActivation(profile, res) {
         else delete basket[p.id];
       }
       if (a === "product") {
+        check(u.category!=="food"||b.food,"Akun PasarFood hanya dapat menerbitkan menu.");
+        check(!u.goodsOnly||!b.food,"Gunakan akun PasarFood untuk menu.");
+        check(!requiresBank(u)||u.bank&&u.pickup,"Simpan rekening dan titik jemput terlebih dahulu.");
         if(b.food){
-          check(u.foodOpen && u.pickup && +b.cat===2, "Aktifkan Pasar Food dan atur titik jemput.");
+          check((u.foodOpen||u.category==="food") && u.pickup && +b.cat===2, "Aktifkan Pasar Food dan atur titik jemput.");
           check(["Makanan utama","Camilan","Minuman","Dessert","Paket"].includes(b.food),"Pilih kategori menu.");
           check(/^\d{1,3}$/.test(b.prep) && +b.prep>=1 && +b.prep<=180,"Waktu masak 1–180 menit.");
         }
@@ -584,13 +596,15 @@ async function beginActivation(profile, res) {
       }
       const { hash, googleSub, salt: privateSalt, ...profile } = u;
       if(id!==null)profile.sessionCount=db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE id=? AND expires>?").get(id,now()).n;
+      const serviceTime=now();
+      if(u.category==="food")profile.accepting=accepting(u,serviceTime);
       return res.json({
         id,
         u: profile,
         notices:id===null?[]:db.prepare("SELECT seq,label,view,ref,time FROM notices WHERE audience IN (?,?) ORDER BY seq DESC LIMIT 50").all("u"+id,u.category||"buyer"),
         community,canIncreaseStock: true,
         providers:{...providers,places:!!this.placesKey},
-        products: products.map((p) => p.deleted ? {id:p.id,deleted:true,stock:0} : ({ ...p, ...(p.owner===id&&active?.has(p.id)?{blockingOrder:active.get(p.id)}:{}), shop: users[p.owner].shop, pickupReady: !!users[p.owner].pickup, ...(p.food ? {open:!!users[p.owner].foodOpen} : {}) })),
+        products: products.map((p) => p.deleted ? {id:p.id,deleted:true,stock:0} : ({ ...p, ...(p.owner===id&&active?.has(p.id)?{blockingOrder:active.get(p.id)}:{}), shop: users[p.owner].shop, pickupReady: !!users[p.owner].pickup, ...(p.food ? {open:accepting(users[p.owner],serviceTime)} : {}) })),
         orders: visibleOrders(orders,id,users),
       });
     } catch (e) {

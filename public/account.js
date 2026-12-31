@@ -70,14 +70,14 @@ function accountRow(icon,title,desc,dest){
 }
 function accountPage(v){
   const row=accountRow,group=(...rows)=>'<div class="menuGroup">'+rows.join("")+'</div>';
-  const courier=u.category==="courier", seller=u.category==="seller";
+  const courier=u.category==="courier", seller=isMerchant();
   const avatar=u.avatar?'<img class="accountFace" alt="" src="'+esc(u.avatar)+'">':
     '<span class="accountFace">'+esc(u.name.slice(0,1).toUpperCase())+'</span>';
-  const hero='<div class="accountHero">'+avatar+'<div><small>'+(seller?"Penjual":courier?"Kurir":"Pembeli")+
+  const hero='<div class="accountHero">'+avatar+'<div><small>'+(isKitchen()?"PasarFood":seller?"Penjual":courier?"Kurir":"Pembeli")+
     '</small><strong>'+esc(u.name)+'</strong><small>'+I("mail-check")+' Email terverifikasi</small></div></div>';
   const help=row("headphones","Pusat bantuan","Hubungi tim PasarKita","support");
   const tiles=courier?[["package","Tugas","orders"],["wallet","Pendapatan","earnings"],["bike","Kurir","driverSettings"]]:
-    seller?[["package","Pesanan","orders"],["boxes","Produk","seller"],["star","Ulasan","shopReviews"]]:
+    seller?[["package","Pesanan","orders"],[isKitchen()?"utensils":"boxes",isKitchen()?"Menu":"Produk","seller"],["star","Ulasan","shopReviews"]]:
     [["package","Pesanan","orders"],["heart","Favorit","fav"],["map-pin","Alamat","address"]];
   switch(v){
     case "account":return ["Akun saya",hero+

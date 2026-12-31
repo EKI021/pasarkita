@@ -21,3 +21,31 @@
 .accountTip svg{flex:none}
 #panel .accountCheck input{width:20px;height:20px;margin:0;accent-color:#b42252}
 @media(max-width:540px){#panel{width:100%;height:100dvh;max-height:100dvh;max-width:100%;border-radius:0;padding:0 16px calc(22px + env(safe-area-inset-bottom))}.panelTop{padding-top:calc(8px + env(safe-area-inset-top))}}
+.rolePicker{border:0;margin:0 0 12px;padding:0;min-width:0}
+.rolePicker legend{font-weight:750;margin-bottom:10px}
+.rolePicker>div{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#panel .rolePicker label{display:grid;position:relative;background:white;border:1px solid #ead6ce;border-radius:16px;padding:10px;margin:0;gap:3px;cursor:pointer}
+#panel .rolePicker input{position:absolute;right:10px;top:10px;width:18px;height:18px;accent-color:#b42252;margin:0}
+#panel .rolePicker label:has(:checked){background:#ffe8ef;border-color:#ba2859;box-shadow:inset 0 0 0 1px #ba2859}
+.rolePicker img{height:53px;width:76px;object-fit:contain}
+.rolePicker small,#roleInfo{font-size:12px;line-height:1.45;color:#765048;display:block;font-weight:500}
+#roleInfo{margin-bottom:15px}
+.foodMode{--g:#a74221;--edge:#f1d8c4}
+.foodMode .roleLabel,.foodMode .menuGlyph{background:#ffe6d1;color:#943715}
+.foodMode .primary{background:#ac4321;color:white}
+.foodHero{display:flex;align-items:center;justify-content:space-between;min-height:165px;padding:20px;border-radius:24px;background:linear-gradient(110deg,#ffdfc4,#ffefe1);color:#632d1b}
+.foodHero div{min-width:0;font-size:13px}
+.foodHero b{background:#fff9ef;padding:5px 10px;border-radius:15px}
+.foodHero h2{margin:14px 0 6px;overflow-wrap:anywhere;font-size:clamp(21px,3vw,32px)}
+.foodHero img{width:39%;max-width:200px}
+.foodMode .counts button{padding:12px;min-width:0;overflow-wrap:anywhere}
+.foodMode .counts b{font-size:clamp(15px,2vw,22px)}
+@media(max-width:760px){.foodMode .storeLayout{display:flex;flex-direction:column;gap:0}.foodMode .storeLinks .primary{font-size:15px}.foodMode .counts{grid-template-columns:2fr 3fr}}
+.foodMode .storeLayout>*{min-width:0}
+.foodMode #sellerTools .menuGroup{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#efdbca;overflow:hidden}
+.foodMode #sellerTools .menuGroup .menuRow{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:14px;gap:8px;font-size:14px;background:#fffaf5;border:none}
+.foodMode .menuRow:hover{background:#ffe7d5}
+.foodMode #sellerTools .menuGroup .menuRow>svg{display:none}
+.foodMode #sellerTools .menuGroup .menuGlyph{width:35px;height:35px}
+.foodMode #sellerTools .menuGroup small{display:block;font-size:13px;margin-top:3px;color:#704531}
+.foodMode .storeLinks .primary{margin-bottom:10px}
