@@ -1,5 +1,5 @@
 import {factor,initOps,restricted,report,operate,overview} from "./ops.mjs";
-import {wallet,reserve,sendTransfer,reconcile} from "./payout.mjs";
+
 import {snapshot,media as cloudMedia} from "./cloud.mjs";
 import {setupReview,review,blocked,partner} from "./review.mjs";
 import {merchant,requiresBank,schedule,accepting} from "./kitchen.mjs";
@@ -233,7 +233,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "withdraw refreshTransfer report developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
+            "report developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -437,19 +437,7 @@ async function beginActivation(profile, res) {
         if(!db.prepare("SELECT actor FROM factor WHERE actor=? AND session=? AND until>?").get(id,sha(token+env.DEVELOPER_TOTP),now()))
           check(limit("totp:"+id,6),"Tunggu sebelum mencoba kode baru.");
         factor(db,env,id,token,b.code,check);
-        if(b.op==="reconcile"){
-          check(typeof b.provider==="string"&&/^[A-Za-z0-9_-]{5,100}$/.test(b.provider)&&env.XENDIT_KEY);
-          const job=read().payouts?.find(p=>p.ref===b.ref&&p.status==="PENDING");
-          check(job&&(!job.provider||job.provider===b.provider),"Referensi tidak cocok.");
-          const result=await sendTransfer({...job,provider:b.provider,bank:""},env).catch(()=>null);
-          check(result&&current()===id,"Periksa ID transfer pada penyedia.");
-          ctx.storage.transactionSync(()=>{
-            const state=read();reconcile(state,job.ref,result);
-            db.prepare("UPDATE market SET data=? WHERE id=1").run(JSON.stringify(state));
-            db.prepare("INSERT INTO review_log(actor,subject,event,at) VALUES(?,?,?,?)").run(id,job.uid,"Rekonsiliasi "+job.ref,now());
-          });
-          return res.json({saved:true});
-        }
+        check(!["fund","reconcile"].includes(b.op),"Setoran dilakukan langsung antara toko dan kurir.");
         if(b.op==="checkpoint"){
           const bookmark=await ctx.storage.getCurrentBookmark();
           db.prepare("INSERT INTO review_log(actor,subject,event,at) VALUES(?,?,?,?)").run(id,id,"Titik pemulihan",now());
@@ -457,27 +445,6 @@ async function beginActivation(profile, res) {
         }
       }
       if(a==="report")check(limit("report:"+id,5),"Coba lagi nanti.");
-      if(a==="withdraw"||a==="refreshTransfer"){
-        check(limit("payout:"+id,5),"Tunggu satu menit.");
-        let job;
-        const save=state=>db.prepare("UPDATE market SET data=? WHERE id=1").run(JSON.stringify(state));
-        ctx.storage.transactionSync(()=>{
-          const state=read(),actor=state.users[id];
-          check(actor?.category==="courier"&&!restricted(actor));
-          if(a==="withdraw"){
-            job=reserve(state,id,b,env,check);save(state);
-          }else{
-            const p=state.payouts?.find(x=>x.uid===id&&x.ref===b.ref&&x.status==="PENDING");
-            check(p?.provider&&env.XENDIT_KEY,"Transaksi menunggu rekonsiliasi pengelola.");
-            job={...p,bank:actor.bank};
-          }
-        });
-        const result=await sendTransfer(job,env).catch(()=>null);
-        ctx.storage.transactionSync(()=>{
-          const state=read();reconcile(state,job.ref,result);save(state);
-        });
-        check(current()===id);
-      }
       if(a==="applyPartner"){
         check(limit("kyc:"+id,4,600000),"Tunggu sebelum mengajukan ulang.");
         if(ctx.storage.getAlarm&&await ctx.storage.getAlarm()==null)await ctx.storage.setAlarm(now()+3600000);
@@ -539,7 +506,7 @@ async function beginActivation(profile, res) {
       u = users[id] || user("Masuk");
       check(!restricted(u),"Akun dibatasi. Hubungi pengelola.");
       if(a==="report")report(db,s,id,b,check,str);
-      if(a==="developer"&&["ban","suspend","restore","fund","hide","release","resolve"].includes(b.op)){
+      if(a==="developer"&&["ban","suspend","restore","hide","release","resolve"].includes(b.op)){
         quote=operate(db,s,b,check,(target,event)=>db.prepare("INSERT INTO review_log(actor,subject,event,at) VALUES(?,?,?,?)").run(id,target,event,now()),this.policy);
         db.prepare("UPDATE market SET data=? WHERE id=1").run(JSON.stringify(s));return;
       }
@@ -716,7 +683,7 @@ async function beginActivation(profile, res) {
         profile.fav=profile.fav.filter(available);
       }
       if(this.policy.admin(u,id))profile.developer=true;
-      if(u.category==="courier")profile.wallet=wallet(s,id,env);
+
       if(partner(u))profile.reviewReady=this.policy.ready;
       const serviceTime=now();
       if(u.category==="food")profile.accepting=accepting(u,serviceTime);

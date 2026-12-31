@@ -106,11 +106,8 @@ function pickupStatus(){
 }
 function merchantSettings(){
   return form("dispatch",pickupFields()+
-    '<h3>Pembayaran toko</h3><p>COD selalu tersedia. Untuk metode lain, isi data penerima dan periksa mutasi sebelum mengemas.</p>'+
-    bankFields()+
-    (u.qris?'<img class="qrPay" alt="QRIS toko" src="/moments/'+u.qris+'"><label>Hapus QRIS<input type="checkbox" name="removeQR"></label>':"")+
-    '<label>QRIS statis resmi toko • opsional<input type="file" name="img" accept="image/jpeg,image/png,image/webp"></label>'+
-    '<small>Unggah hanya QRIS merchant untuk dibagikan ke pembeli. Jangan unggah data rahasia.</small>',"Simpan pengaturan","seller");
+    '<h3>Pembayaran toko</h3><p>COD selalu tersedia. Untuk transfer manual, periksa mutasi rekening dan nominal sebelum mengemas.</p>'+
+    bankFields(),"Simpan pengaturan","seller");
 }
 const distanceLabel=m=>m==null?"Tanpa data jarak":m+" m · garis lurus";
 let placingOrder=false;
@@ -129,7 +126,7 @@ function checkoutDetails(){
     "<p><b>"+esc(checkoutDraft.recipient)+"</b><br>"+esc(checkoutDraft.address)+"</p>"+rows.map(r=>'<section class="deliveryCard"><b>'+esc(r.shop)+'</b><small>'+distanceLabel(r.meters)+'</small>'+
       '<div>Produk · '+rp(r.total-r.fee)+'</div><div>Ongkir · '+rp(r.fee)+'</div><strong>'+rp(r.total)+'</strong></section>').join("")+
     '<div class="box">Total '+esc(checkoutDraft.method)+' · <b>'+rp(rows.reduce((v,r)=>v+r.total,0))+'</b></div>'+
-    (checkoutDraft.method==="COD"?"Bayar ke kurir saat diterima.":"Bayar per toko melalui detail pesanan setelah dibuat. Penjual memeriksa pembayaran secara manual.")+
+    (checkoutDraft.method==="COD"?"Bayar ke kurir saat diterima.":"Transfer total termasuk ongkir ke rekening masing-masing toko di detail pesanan. Kirim nomor referensi bank dan tunggu konfirmasi toko. Jangan bayar lagi ke kurir.")+
     B("Buat pesanan",placeOrder,"primary")+go("Ubah tujuan atau pembayaran",checkoutDraft.basket==="food"?"foodCheckout":"checkout");
 }
 function orderStatus(o){
@@ -177,7 +174,7 @@ function paymentUI(o){
       '<small>Periksa nama penerima dan nominal. Jangan bagikan PIN atau OTP.</small>'+
       form("pay",field("reference","Nomor referensi transaksi"),"Saya sudah membayar","track",o.id)+'</section>';
   }
-  if(o.payment==="checking")return id===o.owner?'<section class="deliveryCard"><b>Referensi '+esc(o.reference)+'</b>Periksa mutasi rekening atau QRIS. Referensi saja tidak membuktikan dana masuk.'+
+  if(o.payment==="checking")return id===o.owner?'<section class="deliveryCard"><b>Referensi '+esc(o.reference)+'</b>Cocokkan mutasi masuk dengan nominal dan referensi transaksi sebelum menyetujui.'+
     B("Dana sudah masuk",()=>{if(confirm("Sudah menerima "+rp(o.total)+"?"))api("approve",{id:o.id},"track",o.id)},"primary")+
     B("Minta periksa ulang",()=>api("reject",{id:o.id},"track",o.id))+'</section>':"<p>Menunggu konfirmasi dari toko.</p>";
   return '<p>'+(o.payment==="paid"?"Pembayaran dikonfirmasi":"COD · Bayar ke kurir saat diterima")+'</p>';

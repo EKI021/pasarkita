@@ -398,7 +398,7 @@ async function submitForm(e, a, d, k) {
   if(a==="discount")data.off=Number(data.off);
   if(a==="review")data.stars=Number(data.stars);
   if((a==="dispatch"||a==="delivered"||a==="driverSettings")&&!data.img?.size)delete data.img;
-  if(a==="dispatch"&&data.img&&data.removeQR)return el("error","Batalkan pilihan Hapus QRIS untuk mengganti gambar.");
+
   if (data.img) {
     if (data.img.size > 2000000) return el("error", "Maksimal 2 MB");
     data.img = await shrink(data.img,["editProfile","driverSettings"].includes(a)?320:1200);
@@ -457,7 +457,7 @@ function show(v, k) {
     case "shopReviews":
       t="Ulasan pelanggan";s=shopReviews();break;
     case "earnings":
-      t="Pendapatan";s=walletView()+earnings();break;
+      t="Pendapatan";s=financeReport()+(u.category==="courier"?earnings():"");break;
     case "driverSettings":
       t="Profil kurir";s=driverSettings();break;
     case "home":
@@ -559,7 +559,7 @@ function show(v, k) {
       s=cart.map(p=>item(p,"× "+basket[p.id])).join("")+
         '<div class="box">Subtotal '+rp(total)+'<br>Ongkir Rp2.000 per 2 km per toko, dibulatkan ke atas. Minimum Rp2.000.</div>'+
         form("quote",(isFood?'<input type="hidden" name="basket" value="food"><label>Catatan untuk dapur (opsional)<textarea maxlength="240" name="kitchenNote">'+esc(checkoutDraft?.kitchenNote||"")+'</textarea></label>':"")+recipientFields(checkoutDraft,true)+
-          '<label>Pembayaran<select name="method"><option>COD</option><option>QRIS</option><option>Transfer</option></select></label>'+
+          '<label>Pembayaran<select name="method"><option value="COD">COD · Tunai saat diterima</option><option value="Transfer">Transfer manual ke rekening toko</option></select></label>'+
           '<small>Alamat dan koordinat dibagikan kepada toko dan kurir yang mengambil tugas.</small>',"Hitung ongkir","confirmOrder");
       break;
     case "confirmOrder":
@@ -693,7 +693,7 @@ function show(v, k) {
         const mine = products.filter(x => !x.deleted && x.owner === id).reverse();
         const sales = orders.filter(x => x.owner === id && x.times.length === 6)
           .reduce((n,x) => n + x.total - (x.fee||0), 0);
-        s = `<div class="inventory">
+        s = go("Laporan penjualan","earnings","soft")+`<div class="inventory">
           <div class="invSales"><div>Penjualan selesai<strong>${rp(sales)}</strong></div>
           ${go("Pesanan toko · "+orders.filter(x=>x.owner===id&&!x.cancel&&x.times.length<6).length, "orders")}</div>
           ${pickupStatus()}

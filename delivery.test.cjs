@@ -72,16 +72,20 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
   assert.equal(saved.u.destination,"");
   assert.equal((await call(1,quote)).rows[0].fee,4000);
   await call(1,{action:"cart",id:0,delta:-1});
-  await call(0,{action:"dispatch",bank:"Bank test",img,pickup:"-6,106"});
+  await call(0,{action:"dispatch",bank:"Bank test",pickup:"-6,106"});
   const seller=await call(0,{action:"pickup",pickup:"-6,106"});
   assert.equal(seller.u.address,"Alamat pribadi");
   assert.equal(seller.u.pickupAddress,"Gerbang toko");
   assert.equal(seller.u.bank,"Bank test");
-  assert.ok(seller.u.qris);
-  for(const method of ["COD","Transfer","QRIS"]){
+  assert.ok(!seller.u.qris);
+  for(const method of ["COD","Transfer","Transfer"]){
     sql.exec("UPDATE limits SET expires=0"); // Jendela uji terpisah per metode pembayaran.
     await call(1,{action:"cart",id:0,delta:1});
     const data={cart:'{"0":1}',recipient:"Penerima",address:"Rumah",destination:"-6.02,106",method};
+    for(const invalid of ["QRIS","QRIS Xendit","VA Xendit"]){
+      await call(1,{...data,method:invalid,action:"quote"},400);
+      await call(1,{...data,method:invalid,action:"checkout",signature:"stale"},400);
+    }
     const q=await call(1,{...data,action:"quote"});
     assert.equal(q.rows[0].total,14000);
     await call(1,{...data,signature:"invalid",action:"checkout"},400);
@@ -103,6 +107,11 @@ test("Checkout, pembayaran dan pengiriman lintas akun", async t => {
       await call(1,{action:"pay",id,reference:"TEST"});
       await locked();
       await call(1,{action:"approve",id},400);
+      if(orders.some(x=>x.method==="Transfer"&&x.payment==="paid")){
+        await call(0,{action:"approve",id},400);
+        await call(0,{action:"reject",id});
+        await call(1,{action:"pay",id,reference:"TEST-2"});
+      }
       await call(0,{action:"approve",id});
     }
     await step(0,1); await step(0,2);

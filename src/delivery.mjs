@@ -41,16 +41,7 @@ export function delivery({s,id,b,db,check,str,now}){
       check(/^\d{5,24}$/.test(number)&&![bank,holder].some(x=>/[<>|]/.test(x)),"Periksa nama bank, nomor rekening, dan nama pemilik.");
       u.bank=[bank,number,holder].join(" | ");
     }else u.bank=b.bank?.trim()?str(b.bank,150):"";
-    if(b.removeQR) delete u.qris;
-    if(b.img){
-      check(typeof b.img==="string"&&b.img.length<2500000,"Ukuran QRIS terlalu besar.");
-      const data=Buffer.from(b.img.split(",")[1]||"","base64");
-      check(imageType(data)&&data.length<1000000,"Unggah foto QRIS valid di bawah 1 MB.");
-      const key=crypto.randomUUID();
-      db.prepare("INSERT INTO moments VALUES(?,?,?)").run(key,0,data.length);
-      db.prepare("INSERT INTO moment_chunks VALUES(?,?,?)").run(key,0,data);
-      u.qris=key;
-    }
+    check(!b.img,"Unggah QRIS dinonaktifkan.");
   }
   if(a==="checkout"||a==="quote"){
     if(a==="checkout")check(b.signature,"Tampilan checkout sudah lama. Muat ulang halaman untuk menghitung ongkir.");
@@ -65,8 +56,8 @@ export function delivery({s,id,b,db,check,str,now}){
       check(!blocked(seller),"Mitra belum disetujui.");check(!p.hidden&&!p.deleted,"Produk tidak tersedia.");if(food)check(accepting(seller,now()),"Restoran sedang tutup. Silakan coba lagi nanti.");
       check(seller.pickup,seller.shop+" belum menyimpan titik jemput. Minta penjual membuka Toko Saya → Titik jemput toko, lalu hitung ulang ongkir.");
       check(p.stock>=qty,"Stok berubah. Periksa keranjang.");
-      check(["COD","QRIS","Transfer"].includes(b.method),"Pilih metode pembayaran.");
-      const target=b.method==="QRIS"?seller.qris:b.method==="Transfer"?seller.bank:"COD";
+      check(["COD","Transfer"].includes(b.method),"Pilih metode pembayaran.");
+      const target=b.method==="Transfer"?seller.bank:"COD";
       check(target,"Metode belum tersedia di "+seller.shop+". Pilih COD atau hubungi toko.");
       if(!groups.has(p.owner))groups.set(p.owner,{owner:p.owner,shop:seller.shop,pickup:seller.pickup,pickupAddress:seller.pickupAddress||"",
         destination,address,recipient,method:b.method,target,...fare(seller.pickup,destination),total:0,items:[]});
@@ -145,6 +136,10 @@ export function delivery({s,id,b,db,check,str,now}){
   }
   if(a==="approve"||a==="reject"){
     check(seller&&n===1&&o.payment==="checking","Pembayaran belum diajukan.");
+    if(a==="approve"&&o.method==="Transfer"){
+      const key=x=>String(x||"").trim().toUpperCase();
+      check(!orders.some(x=>x.id!==o.id&&x.owner===o.owner&&x.method==="Transfer"&&x.payment==="paid"&&key(x.reference)===key(o.reference)),"Referensi ini sudah digunakan pada pesanan lain. Periksa mutasi.");
+    }
     o.payment=a==="approve"?"paid":"waiting";
     if(a==="approve")o.paidAt=now();
   }

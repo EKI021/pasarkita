@@ -67,7 +67,7 @@ export function publish({db,s,id,b,before,promo,agent,supportEmail}){
     }
     return;
   }
-  const labels={pay:"Bukti pembayaran masuk",approve:"Pembayaran diterima",reject:"Pembayaran ditolak",
+  const labels={pay:"Referensi transfer masuk · Periksa mutasi",approve:"Pembayaran diterima",reject:"Pembayaran ditolak",
     cancel:"Pesanan dibatalkan",claim:"Kurir menerima tugas",delivered:"Kurir menyerahkan pesanan",
     arrive:b.n===3?"Kurir tiba di toko":"Kurir tiba di tujuan",chat:"Pesan pesanan baru",
     step:["","Pesanan sedang disiapkan","Siap dijemput · Mencari kurir","Diambil kurir","Sedang diantar","Pesanan diterima"][b.n]};

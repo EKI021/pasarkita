@@ -124,21 +124,14 @@ test("Empat peran melalui OTP dan transaksi PasarFood", async t => {
   const state=JSON.parse(sql.prepare("SELECT data FROM market WHERE id=1").get().data);
   state.orders.unshift({...state.orders[0],method:"Transfer",payment:"paid",times:Array(6).fill(Date.now()),id:9999,courier:3,fee:12000});
   sql.prepare("UPDATE market SET data=? WHERE id=1").run(JSON.stringify(state));
-  await call("buyer",{...admin,op:"fund",target:9999,fee:12000});
-  await call("buyer",{...admin,op:"fund",target:9999,fee:12000},400);
-  await call("courier",{action:"settle",id:9999},400);
-  const withdraw={action:"withdraw",amount:12000,account:"99999999"};
-  await call("courier",withdraw,400);
   market.config43.PAYOUT_ENABLED="yes";market.config43.XENDIT_KEY="test";
-  let requests=0;
-  t.mock.method(globalThis,"fetch",async(url,opts)=>{
-    requests++;const body=JSON.parse(opts.body);
-    if(body.channel_properties.account_number!=="12345678")return Response.error();
-    return Response.json({...body,id:"payout-123",status:"SUCCEEDED"});
-  });
-  const result=await call("courier",withdraw);
-  assert.equal(result.u.wallet.history[0].status,"SUCCEEDED");
-  await call("courier",withdraw,400);assert.equal(requests,1);
+  t.mock.method(globalThis,"fetch",async()=>Response.error());
+  await call("buyer",{...admin,op:"fund",target:9999,fee:12000},400);
+  await call("courier",{action:"withdraw",amount:12000},400);
+  await call("courier",{action:"refreshTransfer"},400);
+  await call("courier",{action:"settle",id:9999});
+  await call("courier",{action:"settle",id:9999},400);
+  assert.equal(globalThis.fetch.mock.callCount(),0);
 });
 test("Batas waktu dapur lintas hari dan zona",async()=>{
   const {accepting,schedule}=await import("./src/kitchen.mjs");

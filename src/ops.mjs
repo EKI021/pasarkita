@@ -39,7 +39,15 @@ export function overview(db,s,b){
     rows.forEach((x,target)=>{if(!x.deleted)items.push({kind,target,src:x.hidden?"":kind==="product"?"/photos/"+target:"/moments/"+x.key,video:!!x.video,label:x.name||x.caption,owner:x.owner??x.author,hidden:!!x.hidden})});
   }
   const page=Number.isSafeInteger(b.contentPage)&&b.contentPage>=0?b.contentPage:0;
-  return {...metrics(s),items:items.reverse().slice(page*15,page*15+15),itemCount:items.length,
+  const manual={review:0,cod:0,fee:0};
+  for(const o of s.orders){
+    if(o.cancel)continue;
+    if(o.payment==="checking"&&o.method==="Transfer")manual.review++;
+    if(o.times.length!==6||o.settledAt||o.funded)continue;
+    if(o.method==="COD")manual.cod+=o.total-(o.fee||0);
+    else manual.fee+=o.fee||0;
+  }
+  return {...metrics(s),manual,items:items.reverse().slice(page*15,page*15+15),itemCount:items.length,
     reports:db.prepare("SELECT * FROM reports WHERE resolution IS NULL ORDER BY id LIMIT 30").all(),
     transactions:s.orders.slice(0,30).map(o=>({id:o.id,total:o.total,method:o.method,status:o.cancel?"Batal":o.times.length===6?"Selesai":"Berjalan",payment:o.payment})),
     funds:s.orders.filter(fundable).slice(0,40).map(o=>({id:o.id,fee:o.fee,courier:o.courier})),
@@ -57,10 +65,6 @@ export function operate(db,s,b,check,log,policy){
     check(op==="restore"||!s.orders.some(o=>!o.cancel&&o.times.length<6&&[o.owner,o.buyer,o.courier].includes(target)),"Selesaikan pesanan aktif sebelum membatasi akun.");
     x.banned=op==="ban";x.until=op==="suspend"?Date.now()+86400000:0;
     if(op!=="restore")db.prepare("DELETE FROM sessions WHERE id=?").run(target);
-  }else if(op==="fund"){
-    const o=s.orders.find(x=>x.id===target);
-    check(o&&fundable(o)&&o.fee===b.fee,"Periksa ulang dana dan pesanan.");
-    o.funded=Date.now();
   }else if(op==="resolve"){
     check(db.prepare("SELECT id FROM reports WHERE id=? AND resolution IS NULL").get(target));
     db.prepare("UPDATE reports SET resolution=? WHERE id=?").run("Ditinjau",target);

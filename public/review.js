@@ -47,11 +47,6 @@ function bindDeveloper(){
     const error=$("error");error.textContent="";
     try{
       const fields=Object.fromEntries(new FormData(f));
-      if(op==="reconcile"){
-        fields.ref=revision;
-        fields.provider=prompt("ID payout Xendit untuk "+revision);
-        if(!fields.provider)return;
-      }
       const response=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json","X-Pasar":"1"},
         body:JSON.stringify({...fields,action:"developer",op,target,revision,page,contentPage,kind:revision,fee:Number(revision),identity:!!$("kycOK")?.checked,bank:!!$("bankOK")?.checked,note:$("reviewReason")?.value})});
       const d=await response.json();

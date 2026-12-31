@@ -17,8 +17,8 @@ document.addEventListener("change",e=>{
   $("roleInfo").textContent={
     buyer:"Pilih produk, pesan makanan, dan pantau pengiriman. KTP tidak diperlukan.",
     courier:"Daftarkan rekening pribadi dan KTP saat verifikasi setelah aktivasi. Hanya kurir yang disetujui dapat mengambil tugas.",
-    seller:"Setelah aktivasi, simpan nama toko, lokasi, dan rekening. Ajukan verifikasi KTP sebelum menjual barang. QRIS opsional.",
-    food:"Setelah aktivasi, isi nama dapur, lokasi, dan rekening. Ajukan verifikasi KTP sebelum menambah menu. QRIS opsional."
+    seller:"Setelah aktivasi, simpan nama toko, lokasi, dan rekening. Ajukan verifikasi KTP sebelum menjual barang.",
+    food:"Setelah aktivasi, isi nama dapur, lokasi, dan rekening. Ajukan verifikasi KTP sebelum menambah menu."
   }[e.target.value];
   const google=$("googleButton");
   if(google&&!google.querySelector("iframe"))mountGoogle(google);
