@@ -123,7 +123,7 @@ const appMode =
 function init() {
   el(
     "copy",
-    "<div class=tag> PASARKITA </div><h1>Belanja<br><span>lokal</span></h1><p>Temukan produk dari usaha lokal.</p>" +
+    "<div class=tag> PASARKITA </div><h1>Belanja<br><span>lokal</span></h1><p>Temukan Produk indonesia Bangga Lokal</p>" +
       B("Jelajahi " + I("arrow-right"),()=> $("results").scrollIntoView({behavior:"smooth"}),"primary"),
   );
   el(
