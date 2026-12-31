@@ -438,6 +438,7 @@ function show(v, k) {
   )
     v = "login";
   if(v==="confirmOrder"&&!checkoutDraft)v="cart";
+  if(["newDish","add"].includes(v)&&u.review&&u.review!=="approved")v="partner";
   if(!panels.enter(v,k))return;
   $("panel").classList.toggle("devScreen",v==="developer");
   view = v;
@@ -699,7 +700,7 @@ function show(v, k) {
           ${pickupStatus()}
           ${go("Pengiriman & pembayaran","dispatch","stockBtn")}
           ${isKitchen()||u.goodsOnly?"":kitchenTools()}
-          ${needsSetup()?"":isKitchen()?go("+ Tambah menu","newDish","primary"):go("+ Tambah Produk", "add", "primary")}
+          ${needsSetup()?"":verificationGate()||(isKitchen()?go("+ Tambah menu","newDish","primary"):go("+ Tambah Produk", "add", "primary"))}
           <h3>${isKitchen()?"Menu dan porsi":"Produk dan stok"} <small>${mine.length}</small></h3>
           ${mine.map(x => `<article class="invCard">
             <div class="invDetails">

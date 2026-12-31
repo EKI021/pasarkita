@@ -1,0 +1,40 @@
+const test=require('node:test'),assert=require('node:assert/strict');
+const {Miniflare,convertV4MiniflareOptions}=require('miniflare');
+test("Worker SQLite: pengajuan foto PasarFood",async t=>{
+ const script=require("esbuild").buildSync({stdin:{resolveDir:__dirname,contents:`
+ import {Market} from "./src/index.mjs";
+ import crypto from "node:crypto";
+ export class Fixture extends Market{
+   async fetch(request){
+     const db=this.db;
+     if(!db.prepare("SELECT id FROM sessions LIMIT 1").get()){
+     const user={pickup:"-6,106",name:"Test",verifiedAt:1,shop:"Uji",bank:"BCA | 000000 | Test",category:"food",review:"required",fav:[],cart:{}};
+     db.prepare("UPDATE market SET data=?").run(JSON.stringify({users:[user,{name:"Admin",category:"buyer",verifiedAt:1,email:"test@example.test",cart:{},fav:[]}],products:[],orders:[]}));
+     db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(crypto.createHash("sha256").update("test").digest("hex"),0,Date.now()+60000);
+     db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(crypto.createHash("sha256").update("admin").digest("hex"),1,Date.now()+60000);
+     }
+     return this.api(request,new URL(request.url));
+   }
+ }
+ export default {fetch(r,e){return e.STORE.get(e.STORE.idFromName("test")).fetch(r)}};
+ `},banner:{js:"import {createRequire} from \"node:module\";const require=createRequire('/worker.mjs');"},format:"esm",bundle:true,platform:"node",external:["cloudflare:*"],write:false}).outputFiles[0].text;
+ const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script,compatibilityDate:"2026-10-01",compatibilityFlags:["nodejs_compat"],durableObjects:{STORE:{className:"Fixture",useSQLite:true}},bindings:{DEVELOPER_TOTP:"A".repeat(32),KTP_KEY:"a".repeat(64),DEVELOPER_KEY:"b".repeat(64),DEVELOPER_ACCOUNT:"1:test@example.test"}}));
+ t.after(()=>mf.dispose());
+ const photo=Buffer.concat([Buffer.from("ffd8ff","hex"),Buffer.alloc(810000),Buffer.from("ffd9","hex")]);
+ async function call(body,actor="test",status=200){
+ const r=await mf.dispatchFetch("https://example.test/api",{method:"POST",headers:{"content-type":"application/json",origin:"https://example.test","x-pasar":"1",cookie:"__Host-pasar="+actor},body:JSON.stringify(body)});
+ const d=await r.json();assert.equal(r.status,status,d.error);return d;
+ }
+ const d=await call({action:"applyPartner",legalName:"Test",legalAddress:"Alamat uji",nik:"0".repeat(16),consent:true,photo:"data:image/jpeg;base64,"+photo.toString("base64")});
+ assert.equal(d.u.review,"pending");
+ const dish={action:"product",food:"Camilan",cat:"2",name:"Uji",desc:"Menu uji",price:"18000",stock:"25",prep:"20",img:"data:image/png;base64,"+require("node:fs").readFileSync("public/c0.png").toString("base64")};
+ await call(dish,"test",400);
+ const admin={action:"developer",code:new (require("otpauth").TOTP)({secret:"A".repeat(32)}).generate(),secret:"b".repeat(64),target:0,revision:d.u.revision};
+ const inspect=await call({...admin,op:"inspect"},"admin");
+ assert.equal(inspect.data.name,"Test");
+ assert.ok(inspect.data.photo.endsWith(photo.toString("base64").slice(-32)));
+ await call({...admin,op:"approve",identity:true,bank:true},"admin");
+ const published=await call(dish);
+ assert.equal(published.u.review,"approved");
+ assert.equal(published.products[0].name,"Uji");
+});
