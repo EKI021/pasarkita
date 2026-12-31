@@ -53,6 +53,7 @@ export class Market extends DurableObject {
       JSON.stringify({ version: 2, users: [], products: [], orders: [] }),
     );
     db.exec("CREATE TABLE IF NOT EXISTS delivery_photos(order_id INTEGER PRIMARY KEY, photo BLOB NOT NULL)");
+    db.exec("CREATE INDEX IF NOT EXISTS active_sessions ON sessions(id,expires)");
     db.exec("CREATE TABLE IF NOT EXISTS notices(seq INTEGER PRIMARY KEY AUTOINCREMENT,audience TEXT,label TEXT,view TEXT,ref INTEGER,time INTEGER)");
     db.exec("CREATE INDEX IF NOT EXISTS notices_by_user ON notices(audience,seq)");
     db.exec("CREATE TABLE IF NOT EXISTS resets(uid INTEGER PRIMARY KEY, digest TEXT UNIQUE, expires INTEGER)");
@@ -204,7 +205,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
+            "editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -451,6 +452,29 @@ async function beginActivation(profile, res) {
       if (a === "logout") id = null;
       u = users[id] || user("Masuk");
       const p = products[b.id];
+      if(a==="revokeOthers"){
+        db.prepare("DELETE FROM sessions WHERE id=? AND token<>?").run(id,sha(token));
+      }
+      if(a==="privacy"){
+        check(typeof b.invites==="boolean");
+        u.invites=b.invites;
+      }
+      if(a==="editProfile"){
+        const name=str(b.name,50);
+        check(!/[<>\u0000-\u001f\u202a-\u202e\u2066-\u2069]/u.test(name),"Periksa nama tampilan.");
+        check(!b.removeAvatar||b.removeAvatar===true&&!b.img);
+        if(b.img){
+          check(typeof b.img==="string"&&b.img.length<400000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(b.img),"Foto tidak valid.");
+          const raw=Buffer.from(b.img.split(",")[1],"base64");
+          check(imageType(raw)==="image/jpeg","Gunakan foto JPEG.");
+          db.prepare("INSERT OR REPLACE INTO images VALUES(?,?)").run(-id-1,raw);
+          u.avatar="/photos/"+(-id-1)+"?v="+now();
+        }else if(b.removeAvatar){
+          db.prepare("DELETE FROM images WHERE id=?").run(-id-1);
+          delete u.avatar;
+        }
+        u.name=name;
+      }
       if(a==="sound"){check(typeof b.enabled==="boolean");u.sound=b.enabled;}
       if(a==="nearby"){
         check(u.category==="buyer");
@@ -559,6 +583,7 @@ async function beginActivation(profile, res) {
         } else res.clearCookie(cookie, opts);
       }
       const { hash, googleSub, salt: privateSalt, ...profile } = u;
+      if(id!==null)profile.sessionCount=db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE id=? AND expires>?").get(id,now()).n;
       return res.json({
         id,
         u: profile,

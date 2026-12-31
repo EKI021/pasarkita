@@ -66,6 +66,7 @@ exports.apply=({s,id,b,media,db,check,str,limit,supportEmail})=>{
     }else if(["invite","accept","remove","message"].includes(op)){
       check(valid(peer)&&peer!==id);
       if(op==="invite"){
+        check(users[peer].invites!==false,"Pengguna membatasi permintaan teman.");
         check(!link); friends.push({from:id,to:peer,accepted:false});
       }else if(op==="accept"){
         check(link?.to===id&&!link.accepted);link.accepted=true;
@@ -102,7 +103,7 @@ exports.apply=({s,id,b,media,db,check,str,limit,supportEmail})=>{
   }
   const mine=x=>x.from===id||x.to===id;
   return {
-    people:users.map((u,i)=>valid(i)&&(id!==null||u.shop||posts.some(p=>p.author===i))?{name:u.name,shop:u.shop,category:u.category,avatar:u.avatar}:null),
+    people:users.map((u,i)=>valid(i)&&(id!==null||u.shop||posts.some(p=>p.author===i))?{name:u.name,shop:u.shop,category:u.category,avatar:u.avatar,invites:u.invites!==false}:null),
     posts,threads:Object.fromEntries(Object.entries(threads).map(([key,t])=>[key,{...t,likes:t.likes.length,liked:t.likes.includes(id)}])),
     agent,support:support.filter(m=>agent||m.customer===id),
     friends:friends.filter(mine),messages:messages.filter(mine)

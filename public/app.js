@@ -176,11 +176,14 @@ async function api(action, data = {}, dest, k) {
       }),
       d = await r.json();
     if (r.status === 401) {
+      panels.clear();
       location.reload();
       return;
     }
     if (!r.ok) throw Error(d.error || "Gagal memproses data");
     orderRevision++;
+    if(action&&action!=="sound")panels.saved();
+    if(["checkout","logout","verify","login","google"].includes(action))panels.clear();
     if(action==="forgot")return show("sent");
     if(action==="reset"){
       resetToken=null;
@@ -383,6 +386,12 @@ async function submitForm(e, a, d, k) {
     delete data.confirm;
     data.token=resetToken;
   }
+  if(a==="privacy")data.invites=!!data.invites;
+  if(a==="editProfile"){
+    if(!data.img?.size)delete data.img;
+    data.removeAvatar=!!data.removeAvatar;
+    if(data.removeAvatar&&data.img)return el("error","Pilih ganti atau hapus foto.");
+  }
   if(a==="driverSettings")data.sound=!!data.sound;
   if(a==="discount")data.off=Number(data.off);
   if(a==="review")data.stars=Number(data.stars);
@@ -390,7 +399,7 @@ async function submitForm(e, a, d, k) {
   if(a==="dispatch"&&data.img&&data.removeQR)return el("error","Batalkan pilihan Hapus QRIS untuk mengganti gambar.");
   if (data.img) {
     if (data.img.size > 2000000) return el("error", "Maksimal 2 MB");
-    data.img = await shrink(data.img,a==="driverSettings"?320:1200);
+    data.img = await shrink(data.img,["editProfile","driverSettings"].includes(a)?320:1200);
     if (!data.img) return el("error", "Foto tidak valid.");
     data.img = await new Promise((resolve) => {
       let r = new FileReader();
@@ -426,6 +435,8 @@ function show(v, k) {
     !["forgot","reset","sent","food", "detail", "post", "cats", "home", "login", "register", "verify"].includes(v)
   )
     v = "login";
+  if(v==="confirmOrder"&&!checkoutDraft)v="cart";
+  if(!panels.enter(v,k))return;
   view = v;
   selectTab(v);
   key = k;
@@ -553,29 +564,8 @@ function show(v, k) {
       break;
     case "dispatch":
       t="Pengiriman & pembayaran";s=merchantSettings();break;
-    case "account":
-      t = esc(u.name);
-      s =
-        "<div class=box>" +
-        esc(u.email) +
-        " · " +
-        ({ buyer: "Pembeli", seller: "Penjual", courier: "Kurir" }[
-          u.category
-        ] || "Pengguna") +
-        " · Terverifikasi" +
-        "</div>" +
-        (u.category === "courier"
-          ? courierSummary()+go("Profil & preferensi kurir","driverSettings","stockBtn")+go("Pendapatan","earnings","link")
-          : "") +
-        (u.category==="buyer"?go(I("heart")+" Favorit","fav","link"):"")+
-        (network?navSocial():"")+go(u.category==="courier"?"Cari tugas pengiriman":"Pesanan", "orders", "primary") +
-        (u.category === "seller" ? go("Kelola toko", "seller") + " · " : "") +
-        (u.shop?go("Titik jemput toko","pickup","link"):"")+
-        (["seller","courier"].includes(u.category)?"":go("Alamat penerima", "address")) +
-        "<hr>" +
-        go(I("settings")+" Pengaturan akun","settings","stockBtn")+
-        B("Keluar", () => api("logout", {}, "home"));
-      break;
+    case "account": case "settings": case "privacy": case "editProfile": case "security": case "sessions":
+      [t,s]=accountPage(v);break;
     case "verify":
       if (!activation) return show("login");
       if (activation.pending) {
@@ -760,17 +750,13 @@ function show(v, k) {
       t=u.category==="courier"?"Tugas pengiriman":u.category==="seller"?"Pesanan toko":"Pesanan";
       s=B("Perbarui",()=>api(undefined,{},v),"link")+orderList();
       break;
-    case "settings":
-      t="Pengaturan akun";
-      s=go(I("key-round")+" Atur ulang kata sandi","forgot","stockBtn")+go("Bantuan aplikasi","support","link");
-      break;
     case "forgot":
       t="Atur ulang kata sandi";
       s=form("forgot","<p>Kami akan mengirim tautan ke email yang terdaftar.</p>"+field("email","Email terdaftar","email",u.email||""),"Kirim tautan","sent");
       break;
     case "sent":
       t="Periksa email Anda";
-      s="<p>Jika email terdaftar dan akun sudah aktif, tautan akan dikirim. Gunakan tautan terbaru dalam 15 menit. Periksa juga folder spam.</p>"+go("Kembali","home","link");
+      s="<p>Jika email terdaftar dan akun sudah aktif, tautan akan dikirim. Gunakan tautan terbaru dalam 15 menit. Periksa juga folder spam.</p>"+B("Kembali",panels.back,"link");
       break;
     case "reset":
       t="Kata sandi baru";
@@ -843,10 +829,10 @@ function show(v, k) {
   if (v === "register") s += go("Sudah punya akun? Masuk", "login");
   el(
     "panel",
-    "<div class=row><h2>" +
+    '<div class="panelTop"><button type="button" aria-label="Kembali" data-handler="'+bind(panels.back)+'">'+I("arrow-left")+'</button><h2 id="panelTitle">' +
       t +
       "</h2>" +
-      B(I("x"), () => $("panel").close(), "push") +
+      '<button type="button" aria-label="Tutup" data-handler="'+bind(panels.close)+'">'+I("x")+'</button>' +
       "</div>" +
       '<div id="orderNotice" role="status"></div>' + s +
       "<p id=error></p>",
@@ -877,7 +863,7 @@ $("panel").onclick = (e) => {
     e.target === $("panel") &&
     e.target.getBoundingClientRect().left > e.clientX
   )
-    $("panel").close();
+    panels.close();
 };
 function updateCountdown() {
   const btn = document.querySelector("#panel .resendCode");
@@ -950,6 +936,7 @@ function connect(i){
   if(id===i||id===null)return "";
   const f=relation(i);
   const request=(label,op)=>B(label,()=>api("social",{op,peer:i},view,key));
+  if(!f&&network.people[i]?.invites===false)return "";
   if(!f)return request("+ Tambah teman","invite");
   if(!f.accepted)return f.from===id?request("Batalkan permintaan","remove"):request("Terima","accept")+request("Tolak","remove");
   return B(I("send")+" Pesan",()=>show("dm",i))+

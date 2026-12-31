@@ -1,0 +1,23 @@
+#panel{padding:0 20px 18px;max-height:92dvh;scroll-padding-top:75px}
+.panelTop{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;position:sticky;top:0;background:#fffaf4;z-index:1100;border-bottom:1px solid #efdcd3;margin:0 -10px 17px;padding:9px 0}
+#panel .panelTop h2{text-align:center;font-size:19px;margin:0;line-height:1.35}
+.panelTop button{display:grid;place-items:center;min-height:44px;border-radius:15px}
+.panelTop button:hover,.menuRow:hover,.accountTiles button:hover{background:#ffe7ed}
+#panel button:focus-visible{outline:3px solid #ad3157;outline-offset:-3px}
+.accountHero,.accountTip,.accountCheck{display:flex;align-items:center;gap:14px;padding:18px;border-radius:20px;background:linear-gradient(115deg,#ffdee8,#ffead8)}
+.accountHero strong{display:block;font-size:22px;overflow-wrap:anywhere;margin:4px 0}
+.accountFace{display:grid;place-items:center;width:68px;height:68px;border:3px solid white;border-radius:50%;object-fit:cover;background:#fff7f2;color:#a21d4a;font-weight:800;font-size:25px;flex:none}
+.accountHero small svg{width:16px;vertical-align:middle}
+.accountTiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:13px 0}
+#panel .accountTiles button,.menuGroup{background:white;border:1px solid #f1dfd6;border-radius:16px}
+#panel .accountTiles button{padding:14px 1px;display:grid;justify-items:center;gap:7px;color:var(--g);font-size:clamp(11px,3vw,14px);font-weight:700}
+.menuGroup{overflow:hidden;margin:12px 0}
+#panel .menuRow{display:grid;grid-template-columns:38px 1fr 18px;align-items:center;text-align:left;gap:11px;padding:14px 12px;width:100%;font-size:15px;font-weight:700;overflow-wrap:anywhere}
+.menuRow+.menuRow{border-top:1px solid #f6eae4}
+.menuRow small,.accountHero small{display:block;color:#74514a;font-size:12px;font-weight:500;line-height:1.55}
+.menuGlyph{display:grid;place-items:center;height:38px;border-radius:13px;background:#ffebf0;color:var(--g)}
+.menuRow>svg{width:16px;color:#996958}
+#panel .signOut{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;color:#a01e41;font-weight:700;min-height:46px}
+.accountTip svg{flex:none}
+#panel .accountCheck input{width:20px;height:20px;margin:0;accent-color:#b42252}
+@media(max-width:540px){#panel{width:100%;height:100dvh;max-height:100dvh;max-width:100%;border-radius:0;padding:0 16px calc(22px + env(safe-area-inset-bottom))}.panelTop{padding-top:calc(8px + env(safe-area-inset-top))}}

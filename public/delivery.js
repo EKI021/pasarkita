@@ -113,6 +113,15 @@ function merchantSettings(){
     '<small>Unggah hanya QRIS merchant untuk dibagikan ke pembeli. Jangan unggah data rahasia.</small>',"Simpan pengaturan","seller");
 }
 const distanceLabel=m=>m==null?"Tanpa data jarak":m+" m · garis lurus";
+let placingOrder=false;
+async function placeOrder(){
+  if(placingOrder||!checkoutDraft)return;
+  placingOrder=true;
+  try{
+    const {rows,...payload}=checkoutDraft;
+    await api("checkout",payload,"orders");
+  }finally{placingOrder=false}
+}
 function checkoutDetails(){
   const {rows}=checkoutDraft;
   return maps(checkoutDraft.destination,"Cek tujuan di Google Maps")+
@@ -121,7 +130,7 @@ function checkoutDetails(){
       '<div>Produk · '+rp(r.total-r.fee)+'</div><div>Ongkir · '+rp(r.fee)+'</div><strong>'+rp(r.total)+'</strong></section>').join("")+
     '<div class="box">Total '+esc(checkoutDraft.method)+' · <b>'+rp(rows.reduce((v,r)=>v+r.total,0))+'</b></div>'+
     (checkoutDraft.method==="COD"?"Bayar ke kurir saat diterima.":"Bayar per toko melalui detail pesanan setelah dibuat. Penjual memeriksa pembayaran secara manual.")+
-    B("Buat pesanan",()=>{const {rows,...payload}=checkoutDraft;api("checkout",payload,"orders")},"primary")+go("Ubah tujuan atau pembayaran",checkoutDraft.basket==="food"?"foodCheckout":"checkout");
+    B("Buat pesanan",placeOrder,"primary")+go("Ubah tujuan atau pembayaran",checkoutDraft.basket==="food"?"foodCheckout":"checkout");
 }
 function orderStatus(o){
   if(o.offer)return "Tersedia untuk dijemput";
@@ -206,7 +215,8 @@ async function refreshOrders(){
     const r=await fetch("/api",{method:"POST",headers:{"X-Pasar":"1","Content-Type":"application/json"},body:"{}"});
     if(!r.ok)return;
     const d=await r.json();
-    if(revision!==orderRevision||d.id!==id)return;
+    if(revision!==orderRevision)return;
+    if(d.id!==id){panels.clear();location.reload();return}
     const changed=JSON.stringify(d.orders)!==JSON.stringify(orders);
     const dmChanged=JSON.stringify(d.community.messages)!==JSON.stringify(network.messages);
     const supportChanged=JSON.stringify(d.community.support)!==JSON.stringify(network.support);
@@ -219,7 +229,7 @@ async function refreshOrders(){
     const panel=$("panel");
     if(!panel.open){if(text)note(text);return}
     if(view==="directory")listShops();
-    if(["cart","foodCart","detail","fav","profile","food","orders","track","alerts","dm","seller","orderChat","inbox","support"].includes(view)&&!panel.querySelector("input:focus,textarea:focus,details.reviews[open],#proofBox img")&&
+    if(!panels.dirty()&&["cart","foodCart","detail","fav","profile","food","orders","track","alerts","dm","seller","orderChat","inbox","support"].includes(view)&&!panel.querySelector("input:focus,textarea:focus,details.reviews[open],#proofBox img")&&
        ![...panel.querySelectorAll("input,textarea")].some(x=>x.type!=="hidden"&&x.value)){
       const scroll=panel.scrollTop;
       show(view,key);
