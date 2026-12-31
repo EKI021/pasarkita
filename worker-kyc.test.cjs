@@ -57,6 +57,12 @@ test("Worker SQLite: pengajuan foto PasarFood",async t=>{
  assert.equal((await call({})).u.pushActive,true);
  assert.equal((await call({},"admin")).u.pushActive,false);
  await call({action:"mobilePush",op:"test"});
+ await call({action:"noticePref",kind:"chat",enabled:true});
+ await call({action:"social",op:"message",peer:0,text:"Tes tanpa tab"},"admin");
+ await new Promise(done=>setTimeout(done,1000));
+ assert.match((await call({})).u.pushStatus.status,/Layanan push menerima/);
+ await call({action:"mobilePush",op:"later"});
+ assert.match((await call({})).u.pushStatus.status,/terjadwal/);
  await call({action:"mobilePush",op:"off"});
  assert.equal((await call({})).u.pushActive,false);
  const d=await call({action:"applyPartner",legalName:"Test",legalAddress:"Alamat uji",nik:"0".repeat(16),consent:true,photo:"data:image/jpeg;base64,"+photo.toString("base64")});

@@ -15,6 +15,17 @@ async function display(n){
     if(displayed.size>200)displayed.delete(displayed.values().next().value);
   }catch(e){displayed.delete(tag);throw e}
 }
+async function acceptPush(notice){
+  let failed=false;
+  try{await display(notice)}catch{failed=true}
+  if(notice.k){
+    try{
+      await fetch("/api",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-Pasar":"1"},
+        body:JSON.stringify({action:"mobilePush",op:"received",k:notice.k,failed})});
+    }catch{}
+  }
+  if(failed)throw Error("Notifikasi gagal ditampilkan");
+}
 self.addEventListener("push",event=>{
   const text=event.data?.text();
   let notice={body:text};
@@ -22,7 +33,7 @@ self.addEventListener("push",event=>{
     const value=JSON.parse(text);
     if(typeof value?.body==="string")notice=value;
   }catch{}
-  event.waitUntil(display(notice));
+  event.waitUntil(acceptPush(notice));
 });
 self.addEventListener("message",event=>{
   if(event.data?.type==="pk-fallback"&&event.source&&new URL(event.source.url).origin===self.location.origin)

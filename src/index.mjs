@@ -1,5 +1,5 @@
 import {initChat,attachment,room,chatSocket,wakeChat} from "./chat.mjs";
-import {initPush,pushAction,sendPush,noticeKind,deviceNotice} from "./push.mjs";
+import {initPush,pushAction,queuePush,flushPush,noticeKind,deviceNotice} from "./push.mjs";
 import {track} from "./tracking.mjs";
 import {factor,initOps,restricted,report,operate,overview} from "./ops.mjs";
 
@@ -75,6 +75,14 @@ export class Market extends DurableObject {
     this.otp = otpFactory(db, this.mail, sendGmail.bind(null, connect));
   }
 
+  async schedulePush(){
+    const storage=this.ctx.storage;
+    if(!storage.setAlarm)return;
+    const alarm=await storage.getAlarm();
+    const due=this.db.prepare("SELECT MIN(due) AS due FROM push_jobs").get()?.due;
+    if(due!=null&&(alarm==null||due<alarm))await storage.setAlarm(Math.max(now()+50,due));
+  }
+
   async alarm(){
     const db=this.db;
     this.ctx.storage.transactionSync(()=>{
@@ -88,6 +96,11 @@ export class Market extends DurableObject {
       db.prepare("UPDATE market SET data=? WHERE id=1").run(JSON.stringify(state));
     });
     if(db.prepare("SELECT uid FROM partner_files LIMIT 1").get())await this.ctx.storage.setAlarm(now()+3600000);
+    if(db.prepare("SELECT k FROM push_jobs WHERE due<=? LIMIT 1").get(now())){
+      const {users}=JSON.parse(db.prepare("SELECT data FROM market WHERE id=1").get().data);
+      await flushPush(db,users,this.resetOrigin);
+    }
+    await this.schedulePush();
   }
 
   webSocketMessage(socket){socket.close(1008,"Read only")}
@@ -302,8 +315,10 @@ async function beginActivation(profile, res) {
         return res.json(data);
       }
       if(a==="mobilePush"){
-        check(!restricted(read().users[id])&&limit("push:"+id,15),"Akses dibatasi. Tunggu sebentar.");
-        return res.json(await pushAction(db,sha(token),b,check,this.resetOrigin));
+        check(!restricted(read().users[id])&&limit((b.op==="received"?"receipt:":"push:")+id,b.op==="received"?90:20),"Akses dibatasi. Tunggu sebentar.");
+        const result=await pushAction(db,sha(token),b,check,this.resetOrigin);
+        if(b.op==="later")await this.schedulePush();
+        return res.json(result);
       }
       if(a==="tracking"){
         check(limit("tracking:"+id,40),"Tunggu sebentar sebelum memperbarui GPS.");
@@ -475,8 +490,10 @@ async function beginActivation(profile, res) {
       // No await between BEGIN and COMMIT. Re-read state after password/image processing.
       let s, users, products, orders, u, community, quote, active;
 
-      const lastNotice=a&&ctx.waitUntil?db.prepare("SELECT MAX(seq) AS seq FROM notices").get().seq||0:null;
+      let queued=0;
+      const lastNotice=a&&ctx.storage.setAlarm?db.prepare("SELECT MAX(seq) AS seq FROM notices").get().seq||0:null;
       ctx.storage.transactionSync(() => {
+      const commit=()=>{
       s = read();
       ({ users, products, orders } = s);
       if (auth) {
@@ -691,20 +708,22 @@ async function beginActivation(profile, res) {
         db.prepare("update market set data=? where id=1").run(
           JSON.stringify(s),
         );
-      });
-      if(a==="social"&&b.op==="block"){
-        this.chatMemory?.delete(id+":"+b.peer);this.chatMemory?.delete(b.peer+":"+id);
-      }
-      if(a==="social"&&["message","block"].includes(b.op))wakeChat(ctx,db,b.peer);
-      // Collect every committed notice, including partner reviews and multi-store orders.
+      };
+      commit();
       if(lastNotice!==null){
         const events=new Map();
         for(const n of db.prepare("SELECT seq,audience,view,label FROM notices WHERE seq>? ORDER BY seq").all(lastNotice)){
           if(!events.has(n.audience))events.set(n.audience,[]);
           events.get(n.audience).push(n);
         }
-        if(events.size)ctx.waitUntil(sendPush(db,s.users,events,this.resetOrigin).catch(()=>console.warn("Pengiriman push gagal")));
+        if(events.size)queued=queuePush(db,s.users,events);
       }
+      });
+      if(queued)await this.schedulePush().catch(()=>console.warn("Penjadwalan push tertunda"));
+      if(a==="social"&&b.op==="block"){
+        this.chatMemory?.delete(id+":"+b.peer);this.chatMemory?.delete(b.peer+":"+id);
+      }
+      if(a==="social"&&["message","block"].includes(b.op))wakeChat(ctx,db,b.peer);
       if(a==="developer"&&b.op==="list"&&env.ANALYTICS){
         try{await snapshot(env.ANALYTICS,s);quote.synced=true}catch{quote.synced=false}
       }
@@ -721,6 +740,7 @@ async function beginActivation(profile, res) {
       }
       const { hash, googleSub, salt: privateSalt, ...profile } = u;
       if(id!==null)profile.pushActive=!!token&&!auth&&!!db.prepare("SELECT 1 FROM devices WHERE session=?").get(sha(token));
+      if(id!==null&&token&&!auth)profile.pushStatus=db.prepare("SELECT status,at FROM push_status WHERE session=?").get(sha(token));
       if(id!==null)profile.sessionCount=db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE id=? AND expires>?").get(id,now()).n;
       if(u.category==="buyer"){
         const available=k=>!blocked(users[products[k]?.owner]);

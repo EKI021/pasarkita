@@ -29,17 +29,17 @@ const mobilePush=(()=>{
     busy=true;
     hint="Memproses…";
     try{
-      if(op==="on"){
+      if(op==="on"||op==="repair"){
         if(Notification.permission!=="granted"&&(automatic||await Notification.requestPermission()!=="granted")){
           hint="Izin belum diberikan. Periksa pengaturan notifikasi perangkat.";
           return;
         }
-        await navigator.serviceWorker.register("/push.js");
+        await navigator.serviceWorker.register("/push.js",{updateViaCache:"none"});
         const reg=await navigator.serviceWorker.ready;
         const {key}=await request("key");
         const bytes=Uint8Array.from(atob(key.replace(/-/g,"+").replace(/_/g,"/")+"="),x=>x.charCodeAt(0));
         let sub=await reg.pushManager.getSubscription();
-        if(sub&&!bytes.every((v,i)=>new Uint8Array(sub.options.applicationServerKey)[i]===v)){
+        if(sub&&(op==="repair"||!bytes.every((v,i)=>new Uint8Array(sub.options?.applicationServerKey)[i]===v))){
           await sub.unsubscribe();sub=null;
         }
         sub??=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});
@@ -47,7 +47,7 @@ const mobilePush=(()=>{
         await request("on",sub.toJSON());
         remember(account,true);
         if(id===account)u.pushActive=true;
-        hint="Aktif. Ketuk Uji notifikasi untuk memeriksa ponsel.";
+        hint="Aktif. Pilih uji 20 detik untuk memeriksa pengiriman di latar belakang.";
       }else if(op==="off"){
         await request("off");
         remember(account,false);
@@ -55,6 +55,9 @@ const mobilePush=(()=>{
         const reg=await navigator.serviceWorker.getRegistration();
         await (await reg?.pushManager.getSubscription())?.unsubscribe();
         hint="Notifikasi perangkat dimatikan.";
+      }else if(op==="later"){
+        await request("later");
+        hint="Tutup tab sekarang tanpa keluar dari akun. Tunggu sekitar 20 detik, lalu periksa panel notifikasi.";
       }else{
         await request("test");
         hint="Diterima layanan push. Periksa pusat notifikasi ponsel.";
@@ -63,6 +66,10 @@ const mobilePush=(()=>{
       hint=e.name==="Error"?e.message:"Belum berhasil. Periksa koneksi dan izin notifikasi, lalu coba lagi.";
     }finally{
       busy=false;
+      if(automatic&&id===account){
+        if(!hint.startsWith("Aktif."))banner("Periksa izin dan sambungkan ulang notifikasi perangkat.");
+        else hint="";
+      }
       if(id===account&&!automatic){
         if(view==="alerts")await api(undefined,{},"alerts");
         else note(hint);
@@ -75,9 +82,15 @@ const mobilePush=(()=>{
     else if(!supported)body="Gunakan Chrome terbaru di Android atau aplikasi web di Layar Utama iPhone (iOS 16.4+).";
     else if(Notification.permission==="denied")body="Izinkan notifikasi PasarKita di pengaturan browser dan ponsel, lalu muat ulang.";
     else if(u.pushActive&&Notification.permission==="granted")body="Aktif selama sesi masuk ini."+
-      B("Uji notifikasi",()=>configure("test"),"primary")+B("Nonaktifkan di perangkat ini",()=>configure("off"),"link");
+      B("Uji saat tab ditutup · 20 detik",()=>configure("later"),"primary")+
+      B("Uji notifikasi sekarang",()=>configure("test"),"soft")+
+      B("Sambungkan ulang",()=>configure("repair"),"link")+B("Nonaktifkan di perangkat ini",()=>configure("off"),"link");
     else body="Terima pesanan, pesan dan promo meski aplikasi ditutup, selama sesi masih aktif."+
       B("Aktifkan notifikasi perangkat",()=>configure("on"),"primary");
+    if(u.pushStatus){
+      body+='<div class="pushReport"><b>Pengiriman terakhir</b><small>'+when(u.pushStatus.at)+'</small><p>'+esc(u.pushStatus.status)+'</p>'+
+        B("Periksa status",()=>{hint="";api(undefined,{},"alerts")},"link")+'</div>';
+    }
     body+=B("Uji popup aplikasi",()=>banner("Ini contoh popup di aplikasi. Ketuk untuk membuka notifikasi."),"link");
     return '<section class="box pushSettings"><b>Notifikasi perangkat</b>'+body+'<small role="status">'+esc(hint)+'</small></section>';
   }
@@ -124,10 +137,7 @@ const mobilePush=(()=>{
       queue.length=0;close();hint="";owner=id;
       if(id!==null&&supported&&Notification.permission==="granted"){
         try{
-          if(u.pushActive){
-            remember(id,true);
-            navigator.serviceWorker.register("/push.js").catch(()=>{});
-          }else if(localStorage.getItem(opted(id))==="1")configure("on",true);
+          if(u.pushActive||localStorage.getItem(opted(id))==="1")configure("on",true);
         }catch{}
       }
     }

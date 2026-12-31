@@ -70,3 +70,32 @@ test("Banner sistem untuk setiap urutan, tanpa duplikasi push dan cadangan",asyn
   assert.deepEqual(shown.map(x=>x[2]),["pk-4","pk-5"]);
   assert.equal(shown[0][0],"PasarKita · Verifikasi");
 });
+test("Uji tab tertutup menunggu jadwal, mencoba ulang gangguan sementara dan memeriksa konfirmasi sesi",async t=>{
+  const {initPush,pushAction,flushPush}=await import("./src/push.mjs");
+  const db=new DatabaseSync(":memory:");
+  t.after(()=>db.close());
+  initPush(db);
+  db.exec("CREATE TABLE sessions(token TEXT PRIMARY KEY,id INTEGER,expires INTEGER); INSERT INTO sessions VALUES('s',0,9999999999999)");
+  const run=(op,sub)=>pushAction(db,"s",{op,sub},assert.ok,"https://example.test");
+  await run("key");
+  await run("on",{endpoint:"https://fcm.googleapis.com/fcm/send/abc",keys:{
+    auth:randomBytes(16).toString("base64url"),p256dh:createECDH("prime256v1").generateKeys().toString("base64url")}});
+  const sent=t.mock.method(globalThis,"fetch",async()=>new Response(null,{status:503}));
+  const flush=()=>flushPush(db,[{}],"https://example.test");
+  const due=()=>db.prepare("UPDATE push_jobs SET due=?").run(Date.now());
+  await run("later");
+  await flush();assert.equal(sent.mock.callCount(),0);
+  due();await flush();
+  const row=db.prepare("SELECT * FROM push_jobs").get();
+  assert.equal(row.tries,1);assert.ok(row.due>Date.now());
+  sent.mock.mockImplementation(async()=>new Response(null,{status:201}));
+  due();await flush();
+  assert.equal(sent.mock.callCount(),2);
+  assert.equal(db.prepare("SELECT * FROM push_jobs").get(),undefined);
+  const ack=session=>pushAction(db,session,{op:"received",k:row.k},assert.ok,"https://example.test");
+  const status=()=>db.prepare("SELECT status FROM push_status WHERE session='s'").get().status;
+  await ack("other");assert.match(status(),/Layanan push/);
+  await ack("s");assert.match(status(),/Browser/);
+  await run("later");db.exec("DELETE FROM sessions");due();await flush();
+  assert.equal(sent.mock.callCount(),2);
+});
