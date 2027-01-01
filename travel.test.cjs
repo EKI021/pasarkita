@@ -43,6 +43,7 @@ test("TravelKita · akses, privasi, pengemudi tunggal, tarif dan penyelesaian",a
   assert.throws(()=>run(1,"accept",{car:true,tripId:3}));
 });
 test("Rute jalan, tarif minimum, lalu lintas dan kegagalan penyedia",async t=>{
+ const warnings=t.mock.method(console,"warn",()=>{});
  const {roadQuote,travelPrice}=await import("./src/routes.mjs");
  const b={start:"-7,110",finish:"-7.01,110",origin:"A",destination:"B"};
  const check=(ok,msg)=>assert.ok(ok,msg);
@@ -56,6 +57,7 @@ test("Rute jalan, tarif minimum, lalu lintas dan kegagalan penyedia",async t=>{
  assert.equal(live.traffic,true);assert.equal(live.delay,80);
  mock.mock.mockImplementation(async()=>new Response(null,{status:503}));
  await assert.rejects(roadQuote(b,env,check,String),/Rute mobil/);
+ assert.deepEqual(warnings.mock.calls.map(c=>c.arguments),[["TravelKita","OSRM",503],["TravelKita","OSRM-DE",503]]);
 });
 
 test("Tarif TravelKita tiap 2 km, tanggal inklusif WIB dan pembaruan terlindungi",async t=>{
@@ -86,6 +88,7 @@ test("Alamat TravelKita dari indeks Indonesia tanpa Photon",async()=>{
 });
 
 test("TravelKita Pulai Payung–Sawah Lebar: cadangan saat layanan gagal dan pesan akses jalan",async t=>{
+ const warnings=t.mock.method(console,"warn",()=>{});
  const {roadQuote}=await import("./src/routes.mjs");
  const b={start:"-2.993610,101.490560",finish:"-3.794720,102.286670",origin:"Pulai Payung",destination:"Sawah Lebar"};
  const quote=(allow)=>roadQuote(b,{},(ok,msg)=>assert.ok(ok,msg),String,allow);
@@ -104,6 +107,7 @@ test("TravelKita Pulai Payung–Sawah Lebar: cadangan saat layanan gagal dan pes
  mock.mock.mockImplementation(async()=>new Response(null,{status:429}));
  await assert.rejects(quote(()=>false),/sementara tidak tersedia/);
  assert.equal(mock.mock.callCount(),4);
+ assert.deepEqual(warnings.mock.calls.map(c=>c.arguments[2]),["Error",400,429]);
 });
 
 test("Worker TravelKita memakai fetch asli, menolak pengalihan dan mencoba rute cadangan",async t=>{
@@ -114,9 +118,11 @@ test("Worker TravelKita memakai fetch asli, menolak pengalihan dan mencoba rute 
       const check=(ok,msg)=>{if(!ok)throw Error(msg)};
       export default {async fetch(){
         try {
+          const warnings=[];
+          console.warn=(...args)=>warnings.push(args);
           const q=await roadQuote({start:"-2.99361,101.49056",finish:"-3.80044,102.26554"},{},check,String);
           await travelSearch({input:"Bengkulu"},check,String);
-          return Response.json(q.price);
+          return Response.json({price:q.price,warnings});
         }catch(e){return Response.json(e.message)}
       }};
     `},platform:"node",format:"esm",bundle:true,write:false
@@ -134,6 +140,6 @@ test("Worker TravelKita memakai fetch asli, menolak pengalihan dan mencoba rute 
     }
   }));
   t.after(()=>mf.dispose());
-  assert.equal(await (await mf.dispatchFetch("https://example.test/")).json(),430000);
+  assert.deepEqual(await (await mf.dispatchFetch("https://example.test/")).json(),{price:430000,warnings:[["TravelKita","OSRM",302]]});
   assert.deepEqual(hosts,["router.project-osrm.org","routing.openstreetmap.de","photon.komoot.io"]);
 });

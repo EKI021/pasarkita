@@ -20,8 +20,8 @@ import config from "./auth-config.js";
 import otpFactory from "./otp.js";
 import social from "./social.js";
 import { imageType } from "./image.js";
-import { verifyGoogle } from "./google.js";
-import { openDb } from "./db.js";
+import { verifyGoogle } from "./google.mjs";
+import { openDb } from "./db.mjs";
 
 const categories = ["buyer", "seller", "courier", "food","travelDriver"];
 const now = Date.now, ttl = 8 * 3600000;

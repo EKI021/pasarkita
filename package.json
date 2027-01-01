@@ -1,6 +1,6 @@
 {
   "name": "pasarkita",
-  "version": "4.7.6",
+  "version": "4.7.7",
   "description": "",
   "scripts": {
     "android:links": "node android-links.cjs",
@@ -20,5 +20,10 @@
     "@block65/webcrypto-web-push": "^2.0.0",
     "leaflet": "^1.9.4",
     "otpauth": "^9.6.0"
+  },
+  "overrides": {
+    "miniflare": {
+      "ws": "8.23.4"
+    }
   }
 }
