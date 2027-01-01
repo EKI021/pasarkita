@@ -7,6 +7,9 @@ export function initPush(db){
   db.exec("CREATE TABLE IF NOT EXISTS push_jobs(k TEXT PRIMARY KEY,session TEXT,due INTEGER,tries INTEGER,kind TEXT,body TEXT)");
   db.exec("CREATE INDEX IF NOT EXISTS push_due ON push_jobs(due)");
   db.exec("CREATE TABLE IF NOT EXISTS push_status(session TEXT PRIMARY KEY,k TEXT,status TEXT,at INTEGER)");
+  db.exec("CREATE TABLE IF NOT EXISTS push_inbox(k TEXT PRIMARY KEY,session TEXT,body TEXT,expires INTEGER)");
+  db.exec("CREATE INDEX IF NOT EXISTS inbox_session ON push_inbox(session,expires)");
+  db.exec("CREATE INDEX IF NOT EXISTS inbox_expiry ON push_inbox(expires)");
   db.exec("CREATE TABLE IF NOT EXISTS push_identity(id INTEGER PRIMARY KEY,publicKey TEXT,privateKey TEXT)");
 }
 const identity=db=>db.prepare("SELECT publicKey,privateKey FROM push_identity WHERE id=1").get();
@@ -22,9 +25,14 @@ async function publicKey(db){
 const endpoints=/^https:\/\/(?:fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com)\/[a-zA-Z0-9_:.\/-]+$/;
 export async function pushAction(db,session,b,check,origin){
   if(b.op==="key")return {key:await publicKey(db)};
+  if(b.op==="collect"){
+    const rows=db.prepare("SELECT body FROM push_inbox WHERE session=? AND expires>? AND EXISTS(SELECT 1 FROM devices WHERE session=?) ORDER BY expires LIMIT 50").all(session,Date.now(),session);
+    return {items:rows.map(row=>JSON.parse(row.body))};
+  }
   if(b.op==="received"){
+    if(!b.failed&&typeof b.k==="string")db.prepare("DELETE FROM push_inbox WHERE session=? AND k=?").run(session,b.k);
     check(typeof b.k==="string"&&b.k.length===36);
-    db.prepare("UPDATE push_status SET status=?,at=? WHERE session=? AND k=?").run(b.failed?"Ponsel gagal menampilkan notifikasi. Periksa izin.":"Browser telah meminta sistem menampilkan notifikasi.",Date.now(),session,b.k);
+    db.prepare("UPDATE push_status SET status=?,at=? WHERE session=? AND k=?").run(b.failed?"Ponsel gagal menampilkan notifikasi. Periksa izin.":b.background===true?"Browser menerima push saat tab tertutup dan meminta sistem menampilkan notifikasi.":"Browser telah meminta sistem menampilkan notifikasi.",Date.now(),session,b.k);
     return {};
   }
   if(b.op==="later"){
@@ -34,6 +42,7 @@ export async function pushAction(db,session,b,check,origin){
     return {};
   }
   if(b.op==="off"){
+    db.prepare("DELETE FROM push_inbox WHERE session=?").run(session);
     db.prepare("DELETE FROM push_jobs WHERE session=?").run(session);
     db.prepare("DELETE FROM push_status WHERE session=?").run(session);
     db.prepare("DELETE FROM devices WHERE session=?").run(session);
@@ -53,7 +62,9 @@ export async function pushAction(db,session,b,check,origin){
     endpoints.test(sub.endpoint)&&!sub.endpoint.includes("..")&&
     typeof sub.keys?.auth==="string"&&/^[\w-]{22}$/.test(sub.keys.auth)&&
     typeof sub.keys.p256dh==="string"&&/^B[\w-]{86}$/.test(sub.keys.p256dh),"Langganan perangkat tidak valid.");
-  const clean={endpoint:sub.endpoint,keys:{auth:sub.keys.auth,p256dh:sub.keys.p256dh}};
+  const clean={wake:b.wake===true&&sub.endpoint.startsWith("https://fcm.googleapis.com/"),endpoint:sub.endpoint,keys:{auth:sub.keys.auth,p256dh:sub.keys.p256dh}};
+  const existing=db.prepare("SELECT sub FROM devices WHERE session=?").get(session);
+  if(existing?.sub!==JSON.stringify(clean))db.prepare("DELETE FROM push_inbox WHERE session=?").run(session);
   db.exec("DELETE FROM push_status WHERE session NOT IN (SELECT token FROM sessions)");
   db.prepare("DELETE FROM devices WHERE session=? OR session NOT IN (SELECT token FROM sessions)").run(session);
   db.prepare("INSERT OR REPLACE INTO devices VALUES(?,?,?)").run(clean.endpoint,session,JSON.stringify(clean));
@@ -73,10 +84,20 @@ async function deliver(db,row,notice,origin){
     const sub=JSON.parse(row.sub);
     if(sub.endpoint!==row.endpoint||!endpoints.test(row.endpoint))throw Error();
     const {headers}=await vapidHeaders(sub,{...identity(db),subject:origin});
-    const body=await encryptNotification(sub,new TextEncoder().encode(JSON.stringify(notice)),{pad:false});
+    const options={method:"POST",headers:{...headers,TTL:"300",Urgency:"high"},redirect:"error"};
+    if(sub.wake){
+      // Send only a wake-up signal. The signed-in worker fetches redacted notices.
+      options.headers.Topic="pasarkita_inbox";
+      db.prepare("DELETE FROM push_inbox WHERE expires<=?").run(Date.now());
+      db.prepare("INSERT OR REPLACE INTO push_inbox VALUES(?,?,?,?)").run(notice.k,row.session,JSON.stringify(notice),Date.now()+300000);
+      db.prepare("DELETE FROM push_inbox WHERE k IN (SELECT k FROM push_inbox WHERE session=? ORDER BY expires DESC,rowid DESC LIMIT -1 OFFSET 50)").run(row.session);
+    }else{
+      options.body=await encryptNotification(sub,new TextEncoder().encode(JSON.stringify(notice)),{pad:false});
+      options.headers["content-encoding"]="aes128gcm";
+      options.headers["content-type"]="application/octet-stream";
+    }
     stage="jaringan";
-    const result=await fetch(row.endpoint,{method:"POST",headers:{...headers,TTL:"300",Urgency:"high",
-      "content-encoding":"aes128gcm","content-type":"application/octet-stream"},body,redirect:"error",signal:AbortSignal.timeout(8000)});
+    const result=await fetch(row.endpoint,{...options,signal:AbortSignal.timeout(8000)});
     code=result.status;
     if([404,410].includes(code))db.prepare("DELETE FROM devices WHERE endpoint=? AND session=? AND sub=?").run(row.endpoint,row.session,row.sub);
   }catch{}

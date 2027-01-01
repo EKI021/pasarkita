@@ -315,7 +315,7 @@ async function beginActivation(profile, res) {
         return res.json(data);
       }
       if(a==="mobilePush"){
-        check(!restricted(read().users[id])&&limit((b.op==="received"?"receipt:":"push:")+id,b.op==="received"?90:20),"Akses dibatasi. Tunggu sebentar.");
+        check(!restricted(read().users[id])&&limit((["received","collect"].includes(b.op)?"receipt:":"push:")+id,["received","collect"].includes(b.op)?90:20),"Akses dibatasi. Tunggu sebentar.");
         const result=await pushAction(db,sha(token),b,check,this.resetOrigin);
         if(b.op==="later")await this.schedulePush();
         return res.json(result);
@@ -719,7 +719,12 @@ async function beginActivation(profile, res) {
         if(events.size)queued=queuePush(db,s.users,events);
       }
       });
-      if(queued)await this.schedulePush().catch(()=>console.warn("Penjadwalan push tertunda"));
+      if(queued){
+        // Claim jobs synchronously. Alarm remains a watchdog for interruptions and retries.
+        const dispatch=flushPush(db,users,this.resetOrigin).catch(()=>console.warn("Pengiriman push tertunda"));
+        ctx.waitUntil(dispatch.then(()=>this.schedulePush()));
+        await this.schedulePush().catch(()=>console.warn("Penjadwalan push tertunda"));
+      }
       if(a==="social"&&b.op==="block"){
         this.chatMemory?.delete(id+":"+b.peer);this.chatMemory?.delete(b.peer+":"+id);
       }
@@ -730,6 +735,7 @@ async function beginActivation(profile, res) {
       if(a==="delivered"||a==="cancel")this.livePins?.delete(b.id);
       if(quote)return res.json(quote);
       if (auth || a === "logout") {
+        if(token)db.prepare("DELETE FROM push_inbox WHERE session=?").run(sha(token));
         if(token)db.prepare("DELETE FROM devices WHERE session=?").run(sha(token));
         if (token) db.prepare("DELETE FROM sessions WHERE token=?").run(sha(token));
         if (auth) {
@@ -739,7 +745,11 @@ async function beginActivation(profile, res) {
         } else res.clearCookie(cookie, opts);
       }
       const { hash, googleSub, salt: privateSalt, ...profile } = u;
-      if(id!==null)profile.pushActive=!!token&&!auth&&!!db.prepare("SELECT 1 FROM devices WHERE session=?").get(sha(token));
+      if(id!==null){
+        const device=token&&!auth&&db.prepare("SELECT sub FROM devices WHERE session=?").get(sha(token));
+        profile.pushActive=!!device;
+        profile.pushWake=!!device&&JSON.parse(device.sub).wake===true;
+      }
       if(id!==null&&token&&!auth)profile.pushStatus=db.prepare("SELECT status,at FROM push_status WHERE session=?").get(sha(token));
       if(id!==null)profile.sessionCount=db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE id=? AND expires>?").get(id,now()).n;
       if(u.category==="buyer"){

@@ -99,3 +99,36 @@ test("Uji tab tertutup menunggu jadwal, mencoba ulang gangguan sementara dan mem
   await run("later");db.exec("DELETE FROM sessions");due();await flush();
   assert.equal(sent.mock.callCount(),2);
 });
+
+test("Mode Android mengambil notifikasi hanya untuk sesi tujuan tanpa tab dan mengonfirmasi tampilan",async t=>{
+  const {initPush,pushAction}=await import("./src/push.mjs");
+  const db=new DatabaseSync(":memory:");
+  t.after(()=>db.close());
+  initPush(db);
+  db.exec("CREATE TABLE sessions(token TEXT PRIMARY KEY,id INTEGER,expires INTEGER); INSERT INTO sessions VALUES('s',0,9999999999999)");
+  const call=(b,session="s")=>pushAction(db,session,b,assert.ok,"https://example.test");
+  await call({op:"key"});
+  await call({op:"on",wake:true,sub:{endpoint:"https://fcm.googleapis.com/fcm/send/test",keys:{
+    auth:randomBytes(16).toString("base64url"),p256dh:createECDH("prime256v1").generateKeys().toString("base64url")}}});
+  const sent=t.mock.method(globalThis,"fetch",async()=>new Response(null,{status:201}));
+  await call({op:"test"});
+  const opts=sent.mock.calls[0].arguments[1];
+  assert.match(opts.headers.authorization,/^vapid /);
+  assert.equal(opts.headers.Urgency,"high");
+  assert.equal(opts.body,undefined);
+  assert.deepEqual(await call({op:"collect"},"other"),{items:[]});
+  const shown=[],handlers={};
+  const self={clients:{matchAll:async()=>[]},addEventListener:(k,f)=>handlers[k]=f,
+    registration:{showNotification:async(title,opts)=>shown.push({title,opts})}};
+  const api=async(url,o)=>{
+    assert.equal(url,"/api");assert.equal(o.credentials,"same-origin");
+    return Response.json(await call(JSON.parse(o.body)));
+  };
+  require("node:vm").runInNewContext(require("node:fs").readFileSync("public/push.js","utf8"),{self,fetch:api,AbortSignal});
+  let task;
+  handlers.push({data:null,waitUntil:p=>task=p});await task;
+  assert.equal(shown.length,1);assert.match(shown[0].title,/Uji notifikasi/);
+  assert.equal(shown[0].opts.silent,false);
+  assert.deepEqual(await call({op:"collect"}),{items:[]});
+  assert.match(db.prepare("SELECT status FROM push_status").get().status,/tab tertutup/);
+});

@@ -16,9 +16,9 @@ const mobilePush=(()=>{
       }catch{}
     },2200);
   }
-  async function request(op,sub){
+  async function request(op,sub,wake){
     const r=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json","X-Pasar":"1"},
-      body:JSON.stringify({action:"mobilePush",op,sub})});
+      body:JSON.stringify({action:"mobilePush",op,sub,wake})});
     const d=await r.json();
     if(!r.ok)throw Error(d.error||"Silakan masuk kembali.");
     return d;
@@ -29,7 +29,7 @@ const mobilePush=(()=>{
     busy=true;
     hint="Memproses…";
     try{
-      if(op==="on"||op==="repair"){
+      if(["on","repair","wake"].includes(op)){
         if(Notification.permission!=="granted"&&(automatic||await Notification.requestPermission()!=="granted")){
           hint="Izin belum diberikan. Periksa pengaturan notifikasi perangkat.";
           return;
@@ -44,7 +44,8 @@ const mobilePush=(()=>{
         }
         sub??=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes});
         if(id!==account)return;
-        await request("on",sub.toJSON());
+        const wake=op==="wake"?!u.pushWake:!!u.pushWake;
+        await request("on",sub.toJSON(),wake);
         remember(account,true);
         if(id===account)u.pushActive=true;
         hint="Aktif. Pilih uji 20 detik untuk memeriksa pengiriman di latar belakang.";
@@ -81,9 +82,10 @@ const mobilePush=(()=>{
     if(install)body="Di iPhone atau iPad dengan iOS 16.4 atau lebih baru, buka Safari → Bagikan → Tambahkan ke Layar Utama. Buka ikon PasarKita, lalu ketuk lonceng.";
     else if(!supported)body="Gunakan Chrome terbaru di Android atau aplikasi web di Layar Utama iPhone (iOS 16.4+).";
     else if(Notification.permission==="denied")body="Izinkan notifikasi PasarKita di pengaturan browser dan ponsel, lalu muat ulang.";
-    else if(u.pushActive&&Notification.permission==="granted")body="Aktif selama sesi masuk ini."+
+    else if(u.pushActive&&Notification.permission==="granted")body="Aktif selama sesi masuk ini. "+(u.pushWake?"Mode kompatibilitas Android aktif. ":"Mode standar. ")+
       B("Uji saat tab ditutup · 20 detik",()=>configure("later"),"primary")+
       B("Uji notifikasi sekarang",()=>configure("test"),"soft")+
+      (/Android/.test(navigator.userAgent)?B(u.pushWake?"Kembali ke mode standar":"Gunakan mode kompatibilitas Android",()=>configure("wake"),"soft"):"")+
       B("Sambungkan ulang",()=>configure("repair"),"link")+B("Nonaktifkan di perangkat ini",()=>configure("off"),"link");
     else body="Terima pesanan, pesan dan promo meski aplikasi ditutup, selama sesi masih aktif."+
       B("Aktifkan notifikasi perangkat",()=>configure("on"),"primary");
