@@ -56,7 +56,7 @@ const $ = (id) => document.getElementById(id),
   cats = [
     "Elektronik",
     "Fashion",
-    "Makanan",
+    "Frozen Food",
     "Kecantikan",
     "Rumah",
     "Olahraga",
@@ -93,6 +93,7 @@ $("hero").onpointermove = (e) => {
     $("hero").querySelector("img").style.transform =
       "translateX(" + (e.clientX / innerWidth - 0.5) * 16 + "px) scale(1.015)";
 };
+const categoryIcon = i => i === 2 ? "frozen-food.svg" : "c" + i + ".png";
 const category = (c, i) =>
   B(
     '<img alt="" style="background:' +
@@ -107,9 +108,7 @@ const category = (c, i) =>
         "#e5efff",
         "#e6f7ee",
       ][i % 9] +
-      '" src=c' +
-      i +
-      ".png>" +
+      '" src="' + categoryIcon(i) + '">' +
       c,
     () => browse(i),
     "category",
@@ -771,7 +770,7 @@ function show(v, k) {
         "product",
         field("name", "Nama produk") +
           '<fieldset class="pickCat"><legend>Kategori produk</legend><div>' +
-          cats.map((c,i) => `<label><input type="radio" name="cat" value="${i}" required ${cat === i ? "checked" : ""}><img alt="" src="c${i}.png">${c}</label>`).join("") +
+          cats.map((c,i) => `<label><input type="radio" name="cat" value="${i}" required ${cat === i ? "checked" : ""}><img alt="" src="${categoryIcon(i)}">${c}</label>`).join("") +
           "</div></fieldset>" +
           '<label>Harga (Rp)<input required type="text" inputmode="numeric" name="price" placeholder="Contoh 10.000 atau 10000"></label>' +
           '<label>Stok awal (1–999 unit)<input required type="number" name="stock" min="1" max="999"></label>' +
