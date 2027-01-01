@@ -96,6 +96,8 @@ export function delivery({s,id,b,db,check,str,now}){
         check(typeof b[key]==="string"&&b[key].length<=80);
         u[key]=b[key].trim();
       }
+      u.travelCar=b.travelCar==="on";
+      if(u.travelCar)check(u.vehicle&&u.plate,"Lengkapi jenis mobil dan nomor kendaraan.");
       check(Number.isInteger(+b.radius)&&+b.radius>=0&&+b.radius<=200);
       if(b.img){
         check(typeof b.img==="string"&&b.img.length<400000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(b.img),"Pilih foto profil yang lebih kecil.");

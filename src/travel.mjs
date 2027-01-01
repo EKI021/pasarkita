@@ -1,0 +1,73 @@
+import {point,fare} from "./delivery.mjs";
+import {blocked} from "./review.mjs";
+
+export function initTravel(db){
+  db.exec(`CREATE TABLE IF NOT EXISTS trips(
+    id INTEGER PRIMARY KEY AUTOINCREMENT, rider INTEGER, driver INTEGER,
+    state TEXT, created INTEGER, origin TEXT, destination TEXT, start TEXT, finish TEXT,
+    price INTEGER, meters INTEGER, vehicle TEXT, plate TEXT)`);
+  db.exec("CREATE INDEX IF NOT EXISTS trips_available ON trips(state,created)");
+  for(const role of ["rider","driver"])
+    db.exec("CREATE INDEX IF NOT EXISTS trips_"+role+" ON trips("+role+",id)");
+}
+const current="state NOT IN ('done','cancelled') AND (state!='open' OR created>?)";
+const cutoff=()=>Date.now()-900000;
+const active=(db,id)=>db.prepare("SELECT * FROM trips WHERE (rider=? OR driver=?) AND "+current).get(id,id,cutoff());
+const ready=u=>u.category==="courier"&&u.travelCar&&u.online&&u.review==="approved"&&!blocked(u)&&u.vehicle&&u.plate;
+const busy=(s,id)=>s.orders.some(o=>o.courier===id&&!o.cancel&&o.times.length<6);
+export function travelView(db,s,id){
+  const u=s.users[id],driver=u?.category==="courier";
+  if(!driver&&u?.category!=="buyer")return;
+  const trip=active(db,id);
+  if(trip){
+    const peer=s.users[driver?trip.rider:trip.driver];
+    return {trip:{...trip,name:peer?.name,phone:driver?undefined:peer?.phone}};
+  }
+  const role=driver?"driver":"rider";
+  const history=db.prepare("SELECT id,origin,destination,price,created,state FROM trips WHERE "+role+"=? AND state IN ('done','cancelled') ORDER BY id DESC LIMIT 5").all(id);
+  const occupied=driver&&busy(s,id);
+  const offers=driver&&ready(u)&&!occupied?db.prepare("SELECT id,origin,destination,price,meters,created FROM trips WHERE state='open' AND created>? ORDER BY created DESC LIMIT 30").all(cutoff()):[];
+  return {history,offers,occupied};
+}
+export function travel(db,s,id,b,check,str){
+  const u=s.users[id],trip=active(db,id);
+  if(b.action==="claim"){
+    check(!trip,"Selesaikan TravelKita terlebih dahulu.");return;
+  }
+  const notify=(uid,label)=>{
+    db.prepare("DELETE FROM notices WHERE audience=? AND seq IN (SELECT seq FROM notices WHERE audience=? ORDER BY seq DESC LIMIT -1 OFFSET 49)").run("u"+uid,"u"+uid);
+    db.prepare("INSERT INTO notices(audience,label,view,ref,time) VALUES(?,?,?,?,?)").run("u"+uid,label,"travel",0,Date.now());
+  };
+  if(b.op==="request"){
+    check(u.category==="buyer"&&!trip,"Periksa perjalanan yang masih aktif.");
+    const start=point(b.start,check),finish=point(b.finish,check),{meters}=fare(start,finish);
+    check(meters>0,"Titik jemput dan tujuan harus berbeda.");
+    check(/^\d{1,9}$/.test(b.price)&&+b.price>0,"Isi tawaran ongkos dalam rupiah.");
+    db.prepare("DELETE FROM trips WHERE state='open' AND created<=?").run(cutoff());
+    db.prepare("INSERT INTO trips(rider,state,created,origin,destination,start,finish,price,meters) VALUES(?,'open',?,?,?,?,?,?,?)")
+      .run(id,Date.now(),str(b.origin,80),str(b.destination,80),start,finish,+b.price,meters);
+    return;
+  }
+  check(Number.isSafeInteger(b.tripId));
+  if(b.op==="accept"){
+    check(!trip&&ready(u)&&!busy(s,id)&&b.car===true,"Periksa status online, verifikasi dan kendaraan Anda.");
+    const offer=db.prepare("SELECT rider FROM trips WHERE id=? AND state='open' AND created>?").get(b.tripId,cutoff());
+    check(offer&&!blocked(s.users[offer.rider]),"Tawaran tidak tersedia. Muat ulang daftar.");
+    db.prepare("UPDATE trips SET driver=?,vehicle=?,plate=?,state='assigned' WHERE id=?").run(id,u.vehicle,u.plate,b.tripId);
+    notify(offer.rider,"TravelKita · Pengemudi menuju titik jemput");return;
+  }
+  check(trip&&trip.id===b.tripId,"Perjalanan tidak aktif.");
+  const driving=trip.driver===id;
+  const transitions={
+    cancel:[["open","assigned","arrived"].includes(trip.state),"cancelled","Perjalanan dibatalkan"],
+    arrive:[driving&&trip.state==="assigned","arrived","Pengemudi tiba"],
+    board:[!driving&&trip.state==="arrived","riding","Penumpang sudah naik"],
+    finish:[driving&&trip.state==="riding","done","Perjalanan selesai"]
+  };
+  check(Object.hasOwn(transitions,b.op)&&transitions[b.op][0],"Status perjalanan sudah berubah.");
+  const [,next,label]=transitions[b.op];
+  const clear=["done","cancelled"].includes(next);
+  db.prepare("UPDATE trips SET state=?,start=?,finish=? WHERE id=?").run(next,clear?null:trip.start,clear?null:trip.finish,trip.id);
+  const other=driving?trip.rider:trip.driver;
+  if(other!=null)notify(other,"TravelKita · "+label);
+}

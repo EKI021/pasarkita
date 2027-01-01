@@ -13,9 +13,10 @@ test("Worker SQLite: pengajuan foto PasarFood",async t=>{
      const db=this.db;
      if(!db.prepare("SELECT id FROM sessions LIMIT 1").get()){
      const user={pickup:"-6,106",name:"Test",verifiedAt:1,shop:"Uji",bank:"BCA | 000000 | Test",category:"food",review:"required",fav:[],cart:{}};
-     db.prepare("UPDATE market SET data=?").run(JSON.stringify({users:[user,{name:"Admin",category:"buyer",verifiedAt:1,email:"test@example.test",cart:{},fav:[]}],products:[],orders:[]}));
+     db.prepare("UPDATE market SET data=?").run(JSON.stringify({users:[user,{name:"Admin",category:"buyer",verifiedAt:1,email:"test@example.test",cart:{},fav:[]},{name:"Driver",category:"courier",verifiedAt:1,review:"approved",online:true,vehicle:"Mobil",plate:"AA",travelCar:true,cart:{},fav:[]}],products:[],orders:[]}));
      db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(crypto.createHash("sha256").update("test").digest("hex"),0,Date.now()+60000);
      db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(crypto.createHash("sha256").update("admin").digest("hex"),1,Date.now()+60000);
+     db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(crypto.createHash("sha256").update("driver").digest("hex"),2,Date.now()+60000);
      }
      return super.fetch(request);
    }
@@ -77,4 +78,10 @@ test("Worker SQLite: pengajuan foto PasarFood",async t=>{
  const published=await call(dish);
  assert.equal(published.u.review,"approved");
  assert.equal(published.products[0].name,"Uji");
+ const ride=await call({action:"travel",op:"request",origin:"A",destination:"B",start:"-6,106",finish:"-6.1,106",price:"15000"},"admin");
+ const tripId=ride.u.travel.trip.id;
+ assert.equal((await call({},"driver")).u.travel.offers[0].start,undefined);
+ for(const [op,actor] of [["accept","driver"],["arrive","driver"],["board","admin"],["finish","driver"]])
+   await call({action:"travel",tripId,op,car:true},actor);
+ assert.equal((await call({},"admin")).u.travel.history[0].state,"done");
 });

@@ -1,3 +1,4 @@
+import {initTravel,travel,travelView} from "./travel.mjs";
 import {initChat,attachment,room,chatSocket,wakeChat} from "./chat.mjs";
 import {initPush,pushAction,queuePush,flushPush,noticeKind,deviceNotice} from "./push.mjs";
 import {track} from "./tracking.mjs";
@@ -65,7 +66,7 @@ export class Market extends DurableObject {
     db.exec("CREATE TABLE IF NOT EXISTS notices(seq INTEGER PRIMARY KEY AUTOINCREMENT,audience TEXT,label TEXT,view TEXT,ref INTEGER,time INTEGER)");
     db.exec("CREATE INDEX IF NOT EXISTS notices_by_user ON notices(audience,seq)");
     db.exec("CREATE TABLE IF NOT EXISTS resets(uid INTEGER PRIMARY KEY, digest TEXT UNIQUE, expires INTEGER)");
-    this.config43=env;initOps(db);initPush(db);initChat(db);
+    this.config43=env;initOps(db);initPush(db);initChat(db);initTravel(db);
     this.policy=setupReview(db,env);
     this.supportEmail=(env.SUPPORT_EMAIL||"opasarkita@gmail.com").trim().toLowerCase();
     this.resetOrigin=new URL(env.RESET_ORIGIN||"https://pasarkita.myskill.workers.dev").origin;
@@ -253,7 +254,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "room noticePref mobilePush tracking report developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
+            "travel room noticePref mobilePush tracking report developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -545,6 +546,8 @@ async function beginActivation(profile, res) {
       if (a === "logout") id = null;
       u = users[id] || user("Masuk");
       check(!restricted(u),"Akun dibatasi. Hubungi pengelola.");
+      if(a==="travel"&&b.op==="request")check(limit("travel:"+id,5),"Tunggu sebentar sebelum memesan kembali.");
+      if(a==="travel"||a==="claim")travel(db,s,id,b,check,str);
       if(a==="report")report(db,s,id,b,check,str);
       if(a==="developer"&&["ban","suspend","restore","hide","release","resolve"].includes(b.op)){
         quote=operate(db,s,b,check,(target,event)=>db.prepare("INSERT INTO review_log(actor,subject,event,at) VALUES(?,?,?,?)").run(id,target,event,now()),this.policy);
@@ -751,6 +754,7 @@ async function beginActivation(profile, res) {
         profile.pushWake=!!device&&JSON.parse(device.sub).wake===true;
       }
       if(id!==null&&token&&!auth)profile.pushStatus=db.prepare("SELECT status,at FROM push_status WHERE session=?").get(sha(token));
+      if(id!==null)profile.travel=travelView(db,s,id);
       if(id!==null)profile.sessionCount=db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE id=? AND expires>?").get(id,now()).n;
       if(u.category==="buyer"){
         const available=k=>!blocked(users[products[k]?.owner]);

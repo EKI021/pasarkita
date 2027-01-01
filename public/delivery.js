@@ -226,13 +226,13 @@ async function refreshOrders(){
     const text=receiveNotices(d);
     const catalogChanged=JSON.stringify(d.products)!==JSON.stringify(products)||
       JSON.stringify(d.community.people)!==JSON.stringify(network.people);
-    if(lastSeq===notices[0]?.seq&&!text&&!changed&&!dmChanged&&!supportChanged&&!catalogChanged&&u.accepting===d.u.accepting&&u.online===d.u.online&&u.sound===d.u.sound&&JSON.stringify(u.muted)===JSON.stringify(d.u.muted))return;
+    if(JSON.stringify(u.travel)===JSON.stringify(d.u.travel)&&lastSeq===notices[0]?.seq&&!text&&!changed&&!dmChanged&&!supportChanged&&!catalogChanged&&u.accepting===d.u.accepting&&u.online===d.u.online&&u.sound===d.u.sound&&JSON.stringify(u.muted)===JSON.stringify(d.u.muted))return;
     u=d.u;orders=d.orders;network=d.community;products=d.products;
     render();
     const panel=$("panel");
     if(!panel.open)return;
     if(view==="directory")listShops();
-    if(view!=="dm"&&!panels.dirty()&&["cart","foodCart","detail","fav","profile","food","lane","orders","track","alerts","dm","seller","orderChat","inbox","support"].includes(view)&&!panel.querySelector("input:focus,textarea:focus,details.reviews[open],#proofBox img")&&
+    if(view!=="dm"&&!panels.dirty()&&["travel","cart","foodCart","detail","fav","profile","food","lane","orders","track","alerts","dm","seller","orderChat","inbox","support"].includes(view)&&!panel.querySelector("input:focus,textarea:focus,details.reviews[open],#proofBox img")&&
        ![...panel.querySelectorAll("input,textarea")].some(x=>x.type!=="hidden"&&x.value)){
       const scroll=panel.scrollTop;
       show(view,key);

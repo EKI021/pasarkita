@@ -280,7 +280,7 @@ function render() {
   navigation(seller);
   selectTab($("panel").open?view:"home");
   document.body.classList.toggle("sellerMode",seller);
-  el("foodPortal",seller?"":(u.category==="buyer"?go(I("store")+" Semua toko · Cari terdekat hingga 20 km "+I("arrow-right"),"directory","shopLaunch"):"")+foodHome());
+  el("foodPortal",seller?"":(u.category==="buyer"?go(I("store")+" Semua toko · Cari terdekat hingga 20 km "+I("arrow-right"),"directory","shopLaunch"):"")+serviceTiles());
   el("community", id!==null && network ? navSocial() : go(I("users")+" Ruang Pasar","feed","link"));
   const driver=u.category==="courier";
   document.body.classList.toggle("driverMode",driver);
@@ -372,6 +372,7 @@ async function shrink(file, max) {
 async function submitForm(e, a, d, k) {
   e.preventDefault();
   let data = Object.fromEntries(new FormData(e.target));
+  if(a==="travel"){data.start=fromMaps(data.start);data.finish=fromMaps(data.finish)}
   if(a==="pickup"||a==="dispatch")data.pickup=fromMaps(data.pickup);
   if(a==="quote"||a==="address"){
     data.destination=fromMaps(data.destination);
@@ -498,6 +499,7 @@ function show(v, k) {
       if(!network){t="Ruang Pasar";s="Jalankan ulang server versi 1.2.0.";break;}
       [t,s]=socialScreen(v,k);
       break;
+    case "travel": t="TravelKita";s=travelScreen();break;
     case "food":
       t="Pasar Food";s=foodScreen(k);break;
     case "newDish":

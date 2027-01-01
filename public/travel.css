@@ -1,0 +1,21 @@
+.serviceTiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(8px,1.6vw,20px);margin:14px 0}
+.serviceTiles .foodEntry{margin:0;min-width:0;min-height:76px;transition:transform .16s}
+.serviceTiles .rideEntry{background:linear-gradient(105deg,#f6c0d0,#ffe5ec);color:#612139}
+.serviceTiles .rideEntry :is(em,small){color:#902341}
+.rideIcon{display:grid;place-items:center}
+.serviceTiles .foodEntry:hover{transform:translateY(-2px)}
+.rideBox{display:grid;gap:12px;background:#fff5f1;border:1px solid #f4dbd5;border-radius:20px;padding:17px;margin:14px 0;overflow-wrap:anywhere}
+.rideBox h3{margin:0}.rideBox small{color:#714f48}
+.rideRoute{display:grid;gap:14px;position:relative;padding-left:24px}
+.rideRoute:before{content:"";position:absolute;left:5px;top:11px;bottom:11px;border-left:2px dashed #d895a6}
+.rideRoute strong:before{content:"";position:absolute;left:0;margin-top:5px;width:12px;height:12px;border-radius:50%;background:#bd3059}
+.rideRoute strong:last-child:before{background:#793c30;border-radius:3px}
+.ridePast{margin:20px 0;cursor:pointer}
+@media(max-width:700px){
+.serviceTiles .foodEntry{padding:10px 8px;gap:6px;min-height:68px;border-radius:16px}
+.serviceTiles .foodEntry>svg{display:none}
+.serviceTiles .foodEntry strong{font-size:clamp(14px,3.9vw,18px);letter-spacing:-.4px}
+.serviceTiles .foodEntry small{font-size:11px;line-height:1.22;margin-top:3px}
+.serviceTiles :is(.foodIcon,.rideIcon,.rideIcon svg){width:clamp(34px,10vw,48px);height:40px;flex:none}
+}
+@media(max-width:355px){.serviceTiles .foodEntry{flex-direction:column;text-align:center}}
