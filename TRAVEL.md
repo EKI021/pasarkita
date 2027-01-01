@@ -1,17 +1,20 @@
-# TravelKita v4.7.1
+# TravelKita v4.7.2
 
 Pilih hasil pencarian Photon atau tentukan pin dengan GPS dan peta. Pastikan titik A dan B sesuai. Jarak, waktu, dan harga dihitung server untuk rute mobil. Tarif berlaku tiga menit sejak perhitungan. Pesanan terbuka selama 15 menit. Bayar tunai di tujuan. Pesanan lama tetap menggunakan nilai saat dipesan.
 
+## Tarif dan pemesanan
+
+Tarif awal Rp5.000 per 2 km atau bagiannya. Dashboard developer → Tarif TravelKita mengatur tarif normal dan satu periode khusus, termasuk hari pertama dan terakhir menurut WIB. Matikan pilihan tarif khusus dan simpan untuk membatalkan jadwal. Semua perubahan dicatat. Nilai TRAVEL_PER_KM dan TRAVEL_MINIMUM versi lama tidak lagi dipakai.
+
+Jika harga berubah sebelum pemesanan, penumpang perlu menghitung ulang. Perjalanan yang sudah dipesan memakai harga sebelumnya. Ongkos TravelKita terpisah dari ongkir.
+
+## Pengemudi
+
+Daftar dengan email tersendiri sebagai Driver TravelKita. Selesaikan verifikasi KTP dan rekening, isi data mobil, aktifkan notifikasi perangkat, lalu pilih Online. Permintaan jemput masuk ke akun pengemudi yang sudah disetujui, memiliki data mobil, tidak dibatasi, dan tidak sedang menjalankan perjalanan. Status Offline tetap menerima pemberitahuan. Aktifkan Online untuk mengambil perjalanan. Suara bergantung pada izin perangkat, browser dan preferensi pengguna.
+
+Kurir barang dan makanan tetap memiliki akun lama. Kurir dapat menuntaskan perjalanan yang terlanjur diambil sebelum pembaruan. Permintaan baru hanya bisa diambil oleh Driver TravelKita. Pemeriksaan SIM, STNK dan kelayakan kendaraan perlu dilakukan terpisah sebelum layanan publik.
+
 ## Pengaturan Worker
-
-Tarif uji dihitung per meter dan dibulatkan ke atas ke rupiah penuh, minimum Rp10.000. Untuk mengubahnya, gabungkan dua variabel berikut ke dalam objek vars yang ada di wrangler.local.jsonc, pertahankan semua konfigurasi lain, lalu deploy ulang.
-
-```json
-"vars": {
-  "TRAVEL_PER_KM": "4000",
-  "TRAVEL_MINIMUM": "10000"
-}
-```
 
 Untuk perkiraan lalu lintas aktifkan akses Routing API di TomTom, periksa cakupan, ketentuan penggunaan dan kuota akun. Masukkan kunci melalui Terminal dari folder produksi.
 

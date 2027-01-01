@@ -50,7 +50,7 @@ function bellCount(){
   return count?'<span class="badge noticeBadge">'+count+'</span>':"";
 }
 function noticePreferences(){
-  const kinds=[["chat","Chat dan bantuan"],["orders","Pesanan dan pengiriman"],["promo","Promo dan diskon"],["driver","Tawaran tugas kurir"]];
+  const kinds=[["chat","Chat dan bantuan"],["orders",u.category==="travelDriver"?"Penjemputan TravelKita":"Pesanan dan pengiriman"],["promo","Promo dan diskon"],["driver","Tawaran tugas kurir"]];
   return '<details class="deliveryCard" id="categoryOptions"><summary>Kategori notifikasi</summary><p>Atur suara dan pemberitahuan di semua perangkat. Riwayat tetap tersedia.</p>'+
     kinds.filter(([k])=>k==="promo"?u.category==="buyer":k!=="driver"||u.category==="courier").map(([kind,label])=>{
       const on=!u.muted?.includes(kind);

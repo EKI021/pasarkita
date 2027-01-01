@@ -116,8 +116,8 @@ const messages={
   detail:"Ada diskon baru. Lihat produk yang sedang promo."
 };
 export function deviceNotice(event){
-  const title=({dm:"Chat",support:"Bantuan",orderChat:"Chat pesanan",orders:"Tugas kurir",detail:"Promo",account:"Verifikasi",track:"Pesanan"})[event.view]||"Notifikasi";
-  const body=messages[event.view]||event.label.split(" · ")[0].split(" #PK")[0];
+  const title=({travel:"TravelKita",dm:"Chat",support:"Bantuan",orderChat:"Chat pesanan",orders:"Tugas kurir",detail:"Promo",account:"Verifikasi",track:"Pesanan"})[event.view]||"Notifikasi";
+  const body=event.view==="travel"?event.label:messages[event.view]||event.label.split(" · ")[0].split(" #PK")[0];
   return {seq:event.seq,title,body};
 }
 export function queuePush(db,users,events){

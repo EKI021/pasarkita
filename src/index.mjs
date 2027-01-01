@@ -1,4 +1,4 @@
-import {travelSearch,roadQuote,saveQuote} from "./routes.mjs";
+import {travelPrice,travelRates,setTravelRates,travelSearch,roadQuote,saveQuote} from "./routes.mjs";
 import {initTravel,travel,travelView} from "./travel.mjs";
 import {initChat,attachment,room,chatSocket,wakeChat} from "./chat.mjs";
 import {initPush,pushAction,queuePush,flushPush,noticeKind,deviceNotice} from "./push.mjs";
@@ -23,7 +23,7 @@ import { imageType } from "./image.js";
 import { verifyGoogle } from "./google.js";
 import { openDb } from "./db.js";
 
-const categories = ["buyer", "seller", "courier", "food"];
+const categories = ["buyer", "seller", "courier", "food","travelDriver"];
 const now = Date.now, ttl = 8 * 3600000;
 function validatePassword(password){
   check(typeof password==="string"&&password.length<=128&&
@@ -308,7 +308,7 @@ async function beginActivation(profile, res) {
       }
       if (a && !auth && a !== "logout" && id === null)
         return res.status(401).json({ error: "Silakan masuk kembali" });
-      if(["cart","fav","address","quote","checkout"].includes(a)&&["seller","food","courier"].includes(read().users[id]?.category))
+      if(["cart","fav","address","quote","checkout"].includes(a)&&["seller","food","courier","travelDriver"].includes(read().users[id]?.category))
         return res.status(403).json({error:"Gunakan akun pembeli untuk berbelanja."});
       if(a==="room"){
         check(limit("room:"+id,100),"Tunggu sebentar.");
@@ -339,7 +339,7 @@ async function beginActivation(profile, res) {
         if(b.op==="search")return res.json(await travelSearch(b,check,str));
         const route=await roadQuote(b,this.config43,check,str);
         check(current()===id);
-        return res.json(saveQuote(db,id,route));
+        return res.json(saveQuote(db,id,{...route,...travelPrice(route.meters,read().travelRates)}));
       }
       if(a==="places"){
         const user=read().users[id];
@@ -559,13 +559,18 @@ async function beginActivation(profile, res) {
       if(a==="travel"&&b.op==="request")check(limit("travel:"+id,5),"Tunggu sebentar sebelum memesan kembali.");
       if(a==="travel"||a==="claim")travel(db,s,id,b,check,str);
       if(a==="report")report(db,s,id,b,check,str);
+      if(a==="developer"&&b.op==="travelRates"){
+        setTravelRates(db,s,id,b,check);
+        db.prepare("UPDATE market SET data=? WHERE id=1").run(JSON.stringify(s));
+        quote={saved:true};return;
+      }
       if(a==="developer"&&["ban","suspend","restore","hide","release","resolve"].includes(b.op)){
         quote=operate(db,s,b,check,(target,event)=>db.prepare("INSERT INTO review_log(actor,subject,event,at) VALUES(?,?,?,?)").run(id,target,event,now()),this.policy);
         db.prepare("UPDATE market SET data=? WHERE id=1").run(JSON.stringify(s));return;
       }
       if(a==="developer"||a==="applyPartner"){
         quote=review({db,s,id,b,policy:this.policy,check,str});
-        if(a==="developer"&&b.op==="list")Object.assign(quote,overview(db,s,b));
+        if(a==="developer"&&b.op==="list")Object.assign(quote,overview(db,s,b),{travelRates:travelRates(s.travelRates)});
         if(quote)return;
       }
       if(blocked(u))check(!["product","stock","discount","claim"].includes(a)&&

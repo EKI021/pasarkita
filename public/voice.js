@@ -1,5 +1,6 @@
 // Kalimat dibentuk dari data yang sudah boleh dilihat akun ini.
 function announcement(n,d){
+  if(n.view==="travel")return {text:n.label+". Buka TravelKita untuk melihat perjalanan."};
   const store=name=>/^toko\s/i.test(name)?name:"Toko "+name;
   if(n.view==="detail"){
     const p=d.products[n.ref];

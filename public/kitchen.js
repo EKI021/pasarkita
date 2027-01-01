@@ -5,17 +5,19 @@ function rolePicker(){
   const roles=[
     ["buyer","Pembeli","Belanja dan pesan makanan",0],
     ["seller","Penjual","Jual barang dan kelola stok",1],
-    ["courier","Kurir","Jemput dan antar pesanan",2],
-    ["food","PasarFood","Kelola menu dan dapur",3]
+    ["courier","Kurir","Antar barang dan makanan",2],
+    ["food","PasarFood","Kelola menu dan dapur",3],
+    ["travelDriver","Driver TravelKita","Jemput dan antar penumpang dengan mobil",4]
   ];
   return '<fieldset class="rolePicker"><legend>Pilih jenis akun</legend><div>'+
-    roles.map(([key,title,text,i])=>'<label><input type="radio" required name="category" value="'+key+'"><img alt="" src="rose-'+i+'.webp"><b>'+title+'</b><small>'+text+'</small></label>').join("")+
+    roles.map(([key,title,text,i])=>'<label><input type="radio" required name="category" value="'+key+'"><img alt="" src="'+(i===4?'travel-car.svg':'rose-'+i+'.webp')+'"><b>'+title+'</b><small>'+text+'</small></label>').join("")+
     '</div></fieldset><small id="roleInfo" role="status">Pilih sesuai kegiatan Anda. Jenis akun tidak bisa diganti setelah aktivasi.</small>';
 }
 document.addEventListener("change",e=>{
   if(!e.target.matches(".rolePicker input"))return;
   $("roleInfo").textContent={
     buyer:"Pilih produk, pesan makanan, dan pantau pengiriman. KTP tidak diperlukan.",
+    travelDriver:"Pengemudi mobil khusus penumpang. Verifikasi KTP dan rekening, lalu lengkapi data mobil.",
     courier:"Daftarkan rekening pribadi dan KTP saat verifikasi setelah aktivasi. Hanya kurir yang disetujui dapat mengambil tugas.",
     seller:"Setelah aktivasi, simpan nama toko, lokasi, dan rekening. Ajukan verifikasi KTP sebelum menjual barang.",
     food:"Setelah aktivasi, isi nama dapur, lokasi, dan rekening. Ajukan verifikasi KTP sebelum menambah menu."

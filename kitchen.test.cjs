@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { DatabaseSync } = require("node:sqlite");
 const { registerHooks } = require("node:module");
 
-test("Empat peran melalui OTP dan transaksi PasarFood", async t => {
+test("Lima peran melalui OTP dan transaksi PasarFood", async t => {
   const hooks = registerHooks({
     resolve(name, ctx, next) {
       if (["cloudflare:workers","cloudflare:sockets"].includes(name))
@@ -37,7 +37,7 @@ test("Empat peran melalui OTP dan transaksi PasarFood", async t => {
     if(response.headers.has("set-cookie"))cookies[role]=response.headers.get("set-cookie").split(";")[0];
     return data;
   }
-  for(const category of ["food","seller","buyer","courier"]){
+  for(const category of ["food","seller","buyer","courier","travelDriver"]){
     const {challenge}=await call(category,{action:"register",name:category,email:category+"@example.test",password:"Test123!",category});
     assert.ok(challenge);
     const {u}=await call(category,{action:"verify",challenge,code,category:"buyer"});
@@ -57,6 +57,9 @@ test("Empat peran melalui OTP dan transaksi PasarFood", async t => {
   await call("seller",{action:"kitchen",open:true},400);
   await call("food",dish,400);
   await call("courier",{action:"availability",online:true},400);
+  await call("travelDriver",{action:"availability",online:true},400);
+  await call("travelDriver",{action:"checkout"},403);
+  await call("travelDriver",{action:"shop",shop:"Uji"},400);
   const admin={code:new (require("otpauth").TOTP)({secret:"A".repeat(32)}).generate(),action:"developer",secret:"a".repeat(32),op:"list"};
   await call("buyer",{...admin,code:""},400);
   await call("seller",admin,400);
@@ -65,7 +68,7 @@ test("Empat peran melalui OTP dan transaksi PasarFood", async t => {
   assert.equal((await call("food")).u.developer,undefined);
   const apply={holder:"Uji",channel:"ID_BCA",account:"12345678",action:"applyPartner",nik:"0".repeat(16),legalName:"Uji",legalAddress:"Alamat uji",photo:"data:image/jpeg;base64,/9j/2Q==",consent:true};
   await call("buyer",apply,400);
-  for(const [target,role] of [[0,"food"],[1,"seller"],[3,"courier"]]){
+  for(const [target,role] of [[0,"food"],[1,"seller"],[3,"courier"],[4,"travelDriver"]]){
     await call(role,apply);
     const list=await call("buyer",admin);
     assert.ok(!JSON.stringify(list).includes(apply.nik));

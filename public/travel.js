@@ -4,7 +4,7 @@ function serviceTiles(){
     (u.travel?.trip?"Lanjutkan perjalanan":"Pesan mobil")+'</small></span>'+I("arrow-right"),()=>api(undefined,{},"travel"),"foodEntry rideEntry")+'</div>';
 }
 function travelScreen(){
-  const driver=u.category==="courier";
+  const driver=u.category==="travelDriver"||u.category==="courier"&&u.travel?.trip?.driver===id;
   if(!driver&&u.category!=="buyer")return "<p>Masuk dengan akun pembeli untuk memesan mobil.</p>";
   const {trip,offers=[],history=[],occupied}=u.travel||{};
   const action=(r,op,label,question,cls="primary")=>B(label,()=>{
@@ -16,8 +16,8 @@ function travelScreen(){
   if(trip){
     const r=trip;
     const phone=/^\+?[0-9]{8,16}$/.test(r.phone||"")?'<a class="mapLink" href="tel:'+r.phone+'">Telepon pengemudi</a>':"";
-    return '<section class="rideBox"><h3>'+states[r.state]+'</h3>'+route(r)+
-      (r.driver!=null?'<p>'+esc(r.name)+' · '+esc(r.vehicle)+' · '+esc(r.plate)+'</p>'+phone:'<p>Tawaran berlaku 15 menit. Anda boleh menutup halaman ini.</p>')+
+    return '<section class="rideBox"><h3>'+states[r.state]+'</h3>'+(r.state==="open"?'<div class="rideSearch" role="status">Menunggu pengemudi mengambil pesanan</div>':"")+route(r)+
+      (r.driver!=null?'<p>'+esc(r.name)+' · '+esc(r.vehicle)+' · '+esc(r.plate)+'</p>'+phone:'<p>Permintaan berlaku 15 menit. Anda bisa kembali ke beranda sambil menunggu.</p>')+
       maps(r.start,"Titik jemput")+maps(r.finish,"Tujuan")+
       (driver&&r.state==="assigned"?action(r,"arrive","Saya sudah tiba"):"")+
       (r.state==="arrived"?(driver?"<p>Menunggu konfirmasi penumpang.</p>":action(r,"board","Saya sudah naik","Nama pengemudi, mobil, dan pelat sudah sesuai?")):"")+
@@ -27,11 +27,11 @@ function travelScreen(){
   const past=history.length?'<details class="ridePast"><summary>Riwayat perjalanan</summary>'+history.map(r=>'<section class="rideBox">'+states[r.state]+' · '+when(r.created)+route(r)+'</section>').join("")+'</details>':"";
   if(driver){
     if(u.review!=="approved")return '<p>TravelKita memerlukan persetujuan verifikasi mitra.</p>'+go("Verifikasi mitra","partner","primary")+past;
-    if(!u.travelCar||!u.vehicle||!u.plate)return "<p>Isi jenis mobil, nomor kendaraan dan centang opsi TravelKita di Preferensi kurir.</p>"+go("Atur mobil TravelKita","driverSettings","primary")+past;
+    if(!u.vehicle||!u.plate||!u.phone)return "<p>Lengkapi data mobil, pelat dan nomor telepon Anda.</p>"+go("Atur mobil TravelKita","driverSettings","primary")+past;
     if(!u.online)return B("Aktifkan status online",()=>api("availability",{online:true},"travel"),"primary")+past;
     if(occupied)return "<p>Selesaikan pengiriman barang terlebih dahulu.</p>"+past;
     return '<h3>Tawaran perjalanan</h3><p>'+esc(u.vehicle)+' · '+esc(u.plate)+'</p>'+go("Ubah kendaraan","driverSettings","link")+
-      (offers.map(r=>'<section class="rideBox">'+route(r)+action(r,"accept","Terima perjalanan","Saya menggunakan mobil yang tertera, memiliki izin mengemudi yang berlaku, dan setuju dengan ongkos ini. Nama, nomor telepon dan data mobil dibagikan ke penumpang.")+'</section>').join("")||"<p>Belum ada tawaran perjalanan.</p>")+past;
+      (offers.map(r=>'<section class="rideBox">'+route(r)+action(r,"accept","Ambil penjemputan","Saya menggunakan mobil yang tertera, memiliki izin mengemudi yang berlaku, dan setuju dengan ongkos ini. Nama, nomor telepon dan data mobil dibagikan ke penumpang.")+'</section>').join("")||"<p>Belum ada tawaran perjalanan.</p>")+past;
   }
   const place=(name,label)=>'<div class="ridePlace"><label>'+label+'<input type="search" autocomplete="off" maxlength="160" placeholder="Cari jalan, desa, atau tempat" id="'+name+'"></label>'+
     '<div class="rideChoices"></div></div>';
@@ -82,11 +82,12 @@ function bindRideMap(){
       info.innerHTML='<div class="rideFare"><strong>'+rp(d.price)+'</strong><b>Tunai</b></div><strong>'+
         (d.meters/1000).toLocaleString("id-ID",{maximumFractionDigits:2})+' km · ±'+minutes+' menit</strong><br>Perkiraan tiba '+arrival+' jika berangkat sekarang'+
         '<small>'+ (d.traffic?"TomTom · Memperhitungkan lalu lintas"+(d.delay?" · keterlambatan ±"+Math.ceil(d.delay/60)+" menit":""):"OSRM · Estimasi tanpa lalu lintas langsung")+
-        '</small><small>'+rp(d.perKm)+'/km · Minimum '+rp(d.minimum)+'</small>';
+        '</small><small>'+(d.holiday?"Tarif khusus · ":"")+rp(d.rate)+"/2 km × "+d.units+" · Dibulatkan ke atas"+'</small>';
       book.innerHTML=form("travel",'<input type="hidden" name="op" value="request"><input type="hidden" name="quoteId" value="'+d.quoteId+'">',"Cari pengemudi · "+rp(d.price),"travel");
       expiry=setTimeout(()=>{if(rev===revision)retry("Tarif kedaluwarsa.")},180000);
     }catch(e){if(rev===revision&&el.isConnected)retry(e.message)}
   }
+  el.retryQuote=()=>retry("Tarif perlu diperbarui.");
   function retry(message){
     info.textContent=message;
     book.innerHTML=B("Hitung ulang",estimate,"soft");
@@ -131,4 +132,34 @@ function bindRideMap(){
     };
   });
   requestAnimationFrame(()=>{if(el.isConnected)map.invalidateSize()});
+}
+
+function travelDashboard(){
+  const {trip,offers=[],history=[]}=u.travel||{};
+  const approved=u.review==="approved",configured=!!(u.vehicle&&u.phone&&u.plate);
+  const state=trip?({assigned:"Menuju titik jemput",arrived:"Menunggu penumpang",riding:"Dalam perjalanan"})[trip.state]:null;
+  const shift=approved&&configured&&!trip?B((u.online?"Online":"Offline")+"<i></i>",()=>api("availability",{online:!u.online},"home"),"shift "+(u.online?"on":"")):"";
+  const next=trip?go("Buka perjalanan","travel","primary"):!approved?go("Verifikasi mitra","partner","primary"):
+    !configured?go("Lengkapi data mobil","driverSettings","primary"):!u.online?B("Mulai online",()=>api("availability",{online:true},"home"),"primary"):
+    go("Lihat permintaan jemput","travel","primary");
+  el("sellerTools",'<div class="deskTitle"><h2>Driver TravelKita</h2>'+shift+'</div><div class="travelDesk"><section class="rideBox">'+
+    '<img width="90" src="travel-car.svg" alt=""><strong>'+esc(state||(!approved?"Verifikasi diperlukan":!configured?"Daftarkan mobil":u.online?offers.length+" permintaan jemput":"Anda sedang offline"))+'</strong>'+
+    (trip?'<p>'+esc(trip.origin)+' → '+esc(trip.destination)+' · '+rp(trip.price)+'</p>':configured?'<p>'+esc(u.vehicle)+' · '+esc(u.plate)+'</p>':"")+
+    next+'</section><section class="rideBox"><h3>Perjalanan saya</h3>'+
+    dashboardRow("map-pin","Penjemputan dan riwayat","travel")+dashboardRow("settings","Mobil dan suara","driverSettings")+dashboardRow("bell","Notifikasi","alerts")+
+    (history.length?'<small>Terakhir · '+esc(history[0].destination)+' · '+(history[0].state==="done"?rp(history[0].price):"Dibatalkan")+'</small>':"")+'</section></div>');
+}
+function travelRatePanel(r,btn){
+  return '<details class="reviewBox" id="travelPricing"><summary>Tarif TravelKita · '+rp(r.rate)+' / 2 km'+(r.holiday?" · Khusus":"")+'</summary>'+
+    '<label>Tarif normal per 2 km (Rp)<input type="number" min="1" max="1000000" id="baseRide" value="'+r.base+'"></label>'+
+    '<label class="reviewCheck"><input id="specialRide" type="checkbox" '+(r.special?"checked":"")+'> Gunakan tarif khusus pada tanggal berikut</label>'+
+    '<label>Tarif khusus per 2 km (Rp)<input type="number" min="1" max="1000000" id="holidayRide" value="'+(r.special||"")+'"></label>'+
+    '<div class="reviewTools"><label>Mulai (WIB)<input type="date" id="rideFromDate" value="'+r.from+'"></label><label>Sampai (WIB)<input type="date" id="rideToDate" value="'+r.to+'"></label></div>'+
+    '<p>Kedua tanggal termasuk. Tarif normal kembali otomatis setelah tanggal akhir. Jarak dibulatkan ke atas setiap 2 km.</p>'+
+    btn("Simpan tarif TravelKita","travelRates",0,String(r.version))+'</details>';
+}
+function readRates(version){
+  const enabled=$("specialRide").checked;
+  return {version,base:Number($("baseRide").value),special:enabled?Number($("holidayRide").value):null,
+    from:enabled?$("rideFromDate").value:"",to:enabled?$("rideToDate").value:""};
 }

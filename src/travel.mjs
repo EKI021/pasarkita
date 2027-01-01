@@ -1,4 +1,4 @@
-
+import {travelPrice} from "./routes.mjs";
 import {blocked} from "./review.mjs";
 
 export function initTravel(db){
@@ -17,15 +17,17 @@ export function initTravel(db){
 const current="state NOT IN ('done','cancelled') AND (state!='open' OR created>?)";
 const cutoff=()=>Date.now()-900000;
 const active=(db,id)=>db.prepare("SELECT * FROM trips WHERE (rider=? OR driver=?) AND "+current).get(id,id,cutoff());
-const ready=u=>u.category==="courier"&&u.travelCar&&u.online&&u.review==="approved"&&!blocked(u)&&u.vehicle&&u.plate;
+const eligible=u=>u.category==="travelDriver"&&u.review==="approved"&&!blocked(u)&&u.vehicle&&u.plate&&u.phone;
+const ready=u=>u.online&&eligible(u);
 const busy=(s,id)=>s.orders.some(o=>o.courier===id&&!o.cancel&&o.times.length<6);
 export function travelView(db,s,id){
-  const u=s.users[id],driver=u?.category==="courier";
-  if(!driver&&u?.category!=="buyer")return;
+  const u=s.users[id],driver=u?.category==="travelDriver";
+  if(u?.category==="courier"&&!active(db,id))return;
+  if(!driver&&u?.category!=="buyer"&&u?.category!=="courier")return;
   const trip=active(db,id);
   if(trip){
-    const peer=s.users[driver?trip.rider:trip.driver];
-    return {trip:{...trip,name:peer?.name,phone:driver?undefined:peer?.phone}};
+    const peer=s.users[id===trip.driver?trip.rider:trip.driver];
+    return {trip:{...trip,name:peer?.name,phone:id===trip.rider?peer?.phone:undefined}};
   }
   const role=driver?"driver":"rider";
   const history=db.prepare("SELECT id,origin,destination,price,created,state FROM trips WHERE "+role+"=? AND state IN ('done','cancelled') ORDER BY id DESC LIMIT 5").all(id);
@@ -54,10 +56,15 @@ export function travel(db,s,id,b,check,str){
     const quote=typeof b.quoteId==="string"&&db.prepare("SELECT data FROM travel_quotes WHERE token=? AND rider=? AND expires>?").get(b.quoteId,id,Date.now());
     check(quote,"Tarif sudah tidak berlaku. Hitung kembali rute perjalanan.");
     const {origin,destination,start,finish,price,meters,seconds}=JSON.parse(quote.data);
+    check(price===travelPrice(meters,s.travelRates).price,"Tarif berubah. Hitung ulang rute sebelum memesan.");
     db.prepare("DELETE FROM travel_quotes WHERE rider=?").run(id);
     db.prepare("DELETE FROM trips WHERE state='open' AND created<=?").run(cutoff());
     db.prepare("INSERT INTO trips(rider,state,created,origin,destination,start,finish,price,meters,seconds) VALUES(?,'open',?,?,?,?,?,?,?,?)")
       .run(id,Date.now(),origin,destination,start,finish,price,meters,seconds);
+    const engaged=new Set(db.prepare("SELECT driver FROM trips WHERE state IN ('assigned','arrived','riding')").all().map(x=>x.driver));
+    for(const [uid,driver] of s.users.entries()){
+      if(eligible(driver)&&!engaged.has(uid))notify(uid,"Permintaan jemput baru di TravelKita");
+    }
     return;
   }
   check(Number.isSafeInteger(b.tripId));
@@ -66,7 +73,7 @@ export function travel(db,s,id,b,check,str){
     const offer=db.prepare("SELECT rider FROM trips WHERE id=? AND state='open' AND created>?").get(b.tripId,cutoff());
     check(offer&&!blocked(s.users[offer.rider]),"Tawaran tidak tersedia. Muat ulang daftar.");
     db.prepare("UPDATE trips SET driver=?,vehicle=?,plate=?,state='assigned' WHERE id=?").run(id,u.vehicle,u.plate,b.tripId);
-    notify(offer.rider,"TravelKita · Pengemudi menuju titik jemput");return;
+    notify(offer.rider,"Pengemudi TravelKita menuju titik jemput");return;
   }
   check(trip&&trip.id===b.tripId,"Perjalanan tidak aktif.");
   const driving=trip.driver===id;

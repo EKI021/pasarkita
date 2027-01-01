@@ -14,7 +14,7 @@ test("Worker SQLite: pengajuan foto PasarFood",async t=>{
      const db=this.db;
      if(!db.prepare("SELECT id FROM sessions LIMIT 1").get()){
      const user={pickup:"-6,106",name:"Test",verifiedAt:1,shop:"Uji",bank:"BCA | 000000 | Test",category:"food",review:"required",fav:[],cart:{}};
-     db.prepare("UPDATE market SET data=?").run(JSON.stringify({users:[user,{name:"Admin",category:"buyer",verifiedAt:1,email:"test@example.test",cart:{},fav:[]},{name:"Driver",category:"courier",verifiedAt:1,review:"approved",online:true,vehicle:"Mobil",plate:"AA",travelCar:true,cart:{},fav:[]}],products:[],orders:[]}));
+     db.prepare("UPDATE market SET data=?").run(JSON.stringify({users:[user,{name:"Admin",category:"buyer",verifiedAt:1,email:"test@example.test",cart:{},fav:[]},{name:"Driver",category:"travelDriver",verifiedAt:1,review:"approved",online:true,vehicle:"Mobil",plate:"AA",phone:"0800000000",cart:{},fav:[]}],products:[],orders:[]}));
      db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(crypto.createHash("sha256").update("test").digest("hex"),0,Date.now()+60000);
      db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(crypto.createHash("sha256").update("admin").digest("hex"),1,Date.now()+60000);
      db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(crypto.createHash("sha256").update("driver").digest("hex"),2,Date.now()+60000);
@@ -79,9 +79,19 @@ test("Worker SQLite: pengajuan foto PasarFood",async t=>{
  const published=await call(dish);
  assert.equal(published.u.review,"approved");
  assert.equal(published.products[0].name,"Uji");
+ const rates={base:6000,special:null,from:"",to:"",version:0};
+ await call({...admin,op:"travelRates",rates},"driver",400);
+ const before=await call({...admin,op:"list"},"admin");
+ assert.equal(before.travelRates.rate,5000);
+ await call({...admin,op:"travelRates",rates},"admin");
+ await call({...admin,op:"travelRates",rates},"admin",400);
  const quote=await call({action:"travel",op:"route",origin:"A",destination:"B",start:"-6,106",finish:"-6.1,106",price:"15000"},"admin");
  const ride=await call({action:"travel",op:"request",quoteId:quote.quoteId,price:1},"admin");
  assert.equal(ride.u.travel.trip.price,quote.price);
+ assert.equal(quote.price,42000);
+ assert.equal((await call({},"driver")).notices[0].view,"travel");
+ await call({...admin,op:"travelRates",rates:{...rates,version:1,base:5000}},"admin");
+ assert.equal((await call({},"admin")).u.travel.trip.price,42000);
  const tripId=ride.u.travel.trip.id;
  assert.equal((await call({},"driver")).u.travel.offers[0].start,undefined);
  for(const [op,actor] of [["accept","driver"],["arrive","driver"],["board","admin"],["finish","driver"]])

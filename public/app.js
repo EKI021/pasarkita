@@ -145,7 +145,7 @@ $("panel").addEventListener("close",()=>selectTab("home"));
 function navigation(seller){
   el(
     "mobile",
-    (u.category==="courier"?[["house","Beranda","home"],["package","Tugas","orders"],["wallet","Pendapatan","earnings"],["message-circle","Chat","inbox"],["user","Akun","account"]]:seller ? [["house","Beranda","home"],[isKitchen()?"utensils":"store",isKitchen()?"Menu":"Produk","seller"],["package","Pesanan","orders"],["message-circle","Chat","inbox"],["user","Akun","account"]] : [
+    (u.category==="travelDriver"?[["house","Beranda","home"],["map-pin","Perjalanan","travel"],["settings","Mobil","driverSettings"],["message-circle","Chat","inbox"],["user","Akun","account"]]:u.category==="courier"?[["house","Beranda","home"],["package","Tugas","orders"],["wallet","Pendapatan","earnings"],["message-circle","Chat","inbox"],["user","Akun","account"]]:seller ? [["house","Beranda","home"],[isKitchen()?"utensils":"store",isKitchen()?"Menu":"Produk","seller"],["package","Pesanan","orders"],["message-circle","Chat","inbox"],["user","Akun","account"]] : [
       ["house", "Beranda", "home"],
       ["layout-grid", "Kategori", "cats"],
       ["shopping-cart", "Keranjang", "cart"],
@@ -264,6 +264,7 @@ async function api(action, data = {}, dest, k) {
       );
       return;
     }
+    if(action==="travel"&&data.op==="request"&&e.message.startsWith("Tarif"))$("rideMap")?.retryQuote?.();
     if ($("panel").open) $("error").textContent = e.message;
     else note(e.message);
   }
@@ -282,15 +283,15 @@ function render() {
   document.body.classList.toggle("sellerMode",seller);
   el("foodPortal",seller?"":(u.category==="buyer"?go(I("store")+" Semua toko · Cari terdekat hingga 20 km "+I("arrow-right"),"directory","shopLaunch"):"")+serviceTiles());
   el("community", id!==null && network ? navSocial() : go(I("users")+" Ruang Pasar","feed","link"));
-  const driver=u.category==="courier";
+  const travelDriver=u.category==="travelDriver",driver=travelDriver||u.category==="courier";
   document.body.classList.toggle("driverMode",driver);
-  if(!driver)stopDriver();
+  if(!driver||travelDriver)stopDriver();
   if(seller||driver){
     el("head",'<div class="bar"><button id="logo" data-view="home"><img alt="" width="36" src="logo.svg">PasarKita</button>'+
-      '<span class="roleLabel">'+(isKitchen()?"PasarFood":seller?"Penjual":"Kurir")+'</span><div class="push"></div>'+inboxButton+
+      '<span class="roleLabel">'+(isKitchen()?"PasarFood":seller?"Penjual":travelDriver?"TravelKita":"Kurir")+'</span><div class="push"></div>'+inboxButton+
       '<button aria-label="Notifikasi" data-view="alerts">'+I("bell")+bellCount()+'</button>'+
       go((u.avatar?'<img class="courierFace" alt="" src="'+esc(u.avatar)+'">':I("user"))+" Akun","account","avatar")+'</div>');
-    if(driver)driverDashboard();else if(isKitchen())kitchenDashboard();else sellerDashboard();
+    if(travelDriver)travelDashboard();else if(driver)driverDashboard();else if(isKitchen())kitchenDashboard();else sellerDashboard();
     el("grid","");
     icons();
     return;
@@ -437,7 +438,7 @@ const item = (p, extra = "") =>
 const empty = "<p>Belum ada data.</p>",
   state = (o) => (o.cancel ? "Dibatalkan" : statusList[o.times.length - 1]);
 function show(v, k) {
-  if(["courier","seller","food"].includes(u?.category)&&["cart","foodCart","checkout","foodCheckout","confirmOrder","fav","address","food","cats"].includes(v))v=isMerchant()?"seller":"home";
+  if(["courier","seller","food","travelDriver"].includes(u?.category)&&["cart","foodCart","checkout","foodCheckout","confirmOrder","fav","address","food","cats"].includes(v))v=isMerchant()?"seller":"home";
   if (
     id === null &&
     !["forgot","reset","sent","food", "detail", "post", "cats", "home", "login", "register", "verify"].includes(v)
@@ -466,7 +467,7 @@ function show(v, k) {
     case "earnings":
       t="Pendapatan";s=financeReport()+(u.category==="courier"?earnings():"");break;
     case "driverSettings":
-      t="Profil kurir";s=driverSettings();break;
+      t=u.category==="travelDriver"?"Mobil TravelKita":"Profil kurir";s=driverSettings();break;
     case "home":
       $("panel").close();
       cat = -1;
@@ -515,14 +516,14 @@ function show(v, k) {
       t = p.food?"Detail menu":"Detail Produk";
       s =
         `<img class=detail src="${p.img}"><h3>${esc(p.name)}</h3><div class=price>${priceLabel(p)}</div><p>${esc(p.shop)} · ${p.food?esc(p.food)+" · "+p.prep+" menit":cats[p.cat]} · Stok ${p.stock}</p><p>${esc(p.desc || "")}</p>` +
-        (["seller","courier","food"].includes(u.category)?"":B(
+        (["seller","courier","food","travelDriver"].includes(u.category)?"":B(
           I("heart") +
             (u.fav.includes(k) ? "Hapus dari favorit" : "Simpan favorit"),
           () => api("fav", { id: k }, "detail", k),
         )) +
         (p.owner === id
           ? go("Kelola produk", "seller", "primary")
-          : ["seller","courier","food"].includes(u.category)?"":p.food?foodActions(p):p.stock
+          : ["seller","courier","food","travelDriver"].includes(u.category)?"":p.food?foodActions(p):p.stock
             ? B(
                 "Tambah ke Keranjang",
                 () => api("cart", { id: k, delta: 1 }, "cart"),
@@ -1044,7 +1045,7 @@ function socialScreen(v,k){
   }
   if(v==="profile"){
     title=nick(k);
-    html+='<div class="personRow socialProfile">'+socialFace(k)+esc(peer.shop||({buyer:"Pembeli",seller:"Penjual",food:"PasarFood",courier:"Kurir"}[peer.category]||"Anggota"))+connect(k)+'</div>';
+    html+='<div class="personRow socialProfile">'+socialFace(k)+esc(peer.shop||({buyer:"Pembeli",seller:"Penjual",food:"PasarFood",courier:"Kurir",travelDriver:"Driver TravelKita"}[peer.category]||"Anggota"))+connect(k)+'</div>';
     html+=products.filter(p=>!p.deleted&&p.owner===k).map(p=>item(p,B("Lihat produk",()=>show("detail",p.id)))).join("");
   }
   if(v==="feed"||k===id)html+='<details class="publish"><summary>＋ Unggah foto atau video</summary>'+

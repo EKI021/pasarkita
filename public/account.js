@@ -70,19 +70,19 @@ function accountRow(icon,title,desc,dest){
 }
 function accountPage(v){
   const row=accountRow,group=(...rows)=>'<div class="menuGroup">'+rows.join("")+'</div>';
-  const courier=u.category==="courier", seller=isMerchant();
+  const travel=u.category==="travelDriver",courier=u.category==="courier", seller=isMerchant();
   const avatar=u.avatar?'<img class="accountFace" alt="" src="'+esc(u.avatar)+'">':
     '<span class="accountFace">'+esc(u.name.slice(0,1).toUpperCase())+'</span>';
-  const hero='<div class="accountHero">'+avatar+'<div><small>'+(isKitchen()?"PasarFood":seller?"Penjual":courier?"Kurir":"Pembeli")+
+  const hero='<div class="accountHero">'+avatar+'<div><small>'+(isKitchen()?"PasarFood":seller?"Penjual":courier?"Kurir":travel?"Driver TravelKita":"Pembeli")+
     '</small><strong>'+esc(u.name)+'</strong><small>'+I("mail-check")+' Email terverifikasi</small></div></div>';
   const help=row("headphones","Pusat bantuan","Hubungi tim PasarKita","support");
-  const tiles=courier?[["package","Tugas","orders"],["wallet","Pendapatan","earnings"],["bike","Kurir","driverSettings"]]:
+  const tiles=travel?[["map-pin","Perjalanan","travel"],["settings","Mobil","driverSettings"],["bell","Notifikasi","alerts"]]:courier?[["package","Tugas","orders"],["wallet","Pendapatan","earnings"],["bike","Kurir","driverSettings"]]:
     seller?[["package","Pesanan","orders"],[isKitchen()?"utensils":"boxes",isKitchen()?"Menu":"Produk","seller"],["star","Ulasan","shopReviews"]]:
     [["package","Pesanan","orders"],["heart","Favorit","fav"],["map-pin","Alamat","address"]];
   switch(v){
     case "account":return ["Akun saya",hero+
       "<small>ID akun #"+id+"</small>"+(u.developer?group(row("shield","Dashboard developer","Semua akun dan verifikasi mitra","developer")):"")+
-      (seller||courier?group(row("shield-check","Verifikasi mitra",reviewLabels[u.review||"legacy"],"partner")):"")+
+      (seller||courier||travel?group(row("shield-check","Verifikasi mitra",reviewLabels[u.review||"legacy"],"partner")):"")+
       '<div class="accountTiles">'+tiles.map(([i,l,d])=>go(I(i)+l,d)).join("")+'</div>'+
       (courier?courierSummary():seller&&u.shop?group(row("store",esc(u.shop),"Titik jemput dan pembayaran","dispatch")):"")+
       '<h3>Aktivitas saya</h3>'+group(row("messages-square","Ruang Pasar","Cerita dan diskusi warga","feed"),
@@ -94,7 +94,7 @@ function accountPage(v){
       row("shield-check","Keamanan","Kata sandi dan sesi masuk","security"),
       row("lock","Privasi","Atur permintaan pertemanan","privacy"))+
       '<h3>Preferensi</h3>'+group(row("bell","Notifikasi",u.sound===false?"Suara nonaktif":"Suara aktif · Uji dan atur bunyi","alerts"),
-      ...installMenu(row),...(courier?[row("bike","Preferensi kurir","Kendaraan dan radius jemput","driverSettings")]:[]))+group(help)];
+      ...installMenu(row),...(travel?[row("settings","Mobil TravelKita","Kendaraan dan nomor telepon","driverSettings")]:courier?[row("bike","Preferensi kurir","Kendaraan dan radius jemput","driverSettings")]:[]))+group(help)];
     case "editProfile":return ["Profil publik",hero+form("editProfile",
       '<p>Nama dan foto ini dapat dilihat pengguna lain. Jangan unggah dokumen identitas.</p>'+
       '<label>Nama tampilan<input required name="name" maxlength="50" value="'+esc(u.name)+'"></label>'+

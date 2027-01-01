@@ -47,3 +47,11 @@ test("Banner tetap tampil saat push aktif, suara mati, dan panel notifikasi terb
   assert.deepEqual(ctx.banners,["Diantar","Pesan"]);
   assert.equal(spoken.length,0);
 });
+
+test("Permintaan jemput masuk ke suara dan push TravelKita",async()=>{
+  const {deviceNotice}=await import("./src/push.mjs");
+  const {ctx}=setup();
+  const event={view:"travel",label:"Permintaan jemput baru di TravelKita",seq:22};
+  assert.match(ctx.announcement(event,{}).text,/Permintaan jemput/);
+  assert.deepEqual(deviceNotice(event),{title:"TravelKita",body:event.label,seq:22});
+});

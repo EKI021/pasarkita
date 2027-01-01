@@ -81,7 +81,7 @@ function driverDashboard(){
     api("availability",{online:!u.online},"home");
   },"shift "+(u.online?"on":"")));
   el("driverStats",'<span>Pendapatan hari ini</span><strong>'+sumOrders(today,o=>o.fee||0)+'</strong>'+today.length+' pengiriman selesai');
-  el("driverLinks",dashboardRow("map-pin","TravelKita · "+(u.travel?.trip?"Perjalanan aktif":(u.travel?.offers?.length||0)+" tawaran"),"travel")+dashboardRow("package","Tugas & riwayat","orders")+dashboardRow("wallet","Pendapatan","earnings")+dashboardRow("settings","Preferensi kurir","driverSettings"));
+  el("driverLinks",(u.travel?.trip?dashboardRow("map-pin","Selesaikan perjalanan lama","travel"):"")+dashboardRow("package","Tugas & riwayat","orders")+dashboardRow("wallet","Pendapatan","earnings")+dashboardRow("settings","Preferensi kurir","driverSettings"));
   if(!u.online&&watch!=null){navigator.geolocation.clearWatch(watch);watch=null;$("gpsNote").textContent="GPS dijeda";position=null;rider?.remove();rider=null}
   if(u.online&&watch==null)locateDriver();
   requestAnimationFrame(()=>driverMap?.invalidateSize());
@@ -96,8 +96,12 @@ function earnings(){
     '<h3>Ulasan pembeli</h3>'+(ratings.length?"★ "+(ratings.reduce((n,r)=>n+r.stars,0)/ratings.length).toFixed(1)+ratings.map(r=>'<p>★ '+r.stars+' · '+esc(r.text)+'</p>').join(""):"Belum dinilai");
 }
 function driverSettings(){
+  if(u.category==="travelDriver")return form("driverSettings",
+    field("vehicle","Merek, model dan warna mobil","text",u.vehicle||"")+field("plate","Pelat nomor","text",u.plate||"")+
+    field("phone","Nomor telepon aktif","tel",u.phone||"")+field("region","Wilayah kerja","text",u.region||"")+
+    '<input type="hidden" name="radius" value="0"><label><input type="checkbox" style="width:auto" name="sound" '+(u.sound!==false?"checked":"")+'> Suara permintaan jemput</label>',
+    "Simpan data mobil","home");
   return form("driverSettings",'<label>Foto profil publik (opsional)<input type="file" accept="image/jpeg,image/png,image/webp" name="img"></label>'+[["phone","Nomor WhatsApp"],["plate","Nomor kendaraan"],["vehicle","Jenis kendaraan"],["region","Wilayah kerja"]].map(([k,l])=>'<label>'+l+'<input maxlength="80" name="'+k+'" value="'+esc(u[k]||"")+'"></label>').join("")+
-    '<label><input style="width:auto" type="checkbox" name="travelCar" '+(u.travelCar?"checked":"")+'> Terima tawaran TravelKita dengan mobil</label><small>Hanya untuk pengemudi mobil dengan SIM dan dokumen kendaraan yang berlaku.</small>'+
     '<label>Radius jemput (km)<input type="number" min="0" max="200" name="radius" value="'+(u.radius||0)+'"></label><small>0 untuk semua area. Radius menggunakan perkiraan jarak saat GPS aktif.</small><label><input style="width:auto" type="checkbox" name="sound" '+(u.sound!==false?"checked":"")+'> Suara notifikasi</label>',"Simpan","home")+go("Bantuan kurir","support","link");
 }
 function arrivalUI(o){

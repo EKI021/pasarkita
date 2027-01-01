@@ -20,10 +20,28 @@ export async function travelSearch(b,check,str){
   }
   return {items};
 }
-export function travelPrice(meters,env){
-  const perKm=Number(env.TRAVEL_PER_KM||4000),minimum=Number(env.TRAVEL_MINIMUM||10000);
-  if(![perKm,minimum].every(n=>Number.isSafeInteger(n)&&n>0&&n<=1000000))throw Error("Invalid rate");
-  return {price:Math.max(minimum,Math.ceil(meters*perKm/1000)),minimum,perKm};
+export function travelRates(settings={},now=Date.now()){
+  const today=new Date(now+7*3600000).toISOString().slice(0,10);
+  const {base=5000,special=null,from="",to="",version=0}=settings;
+  const holiday=!!special&&from<=today&&today<=to;
+  return {base,special,from,to,version,holiday,rate:holiday?special:base};
+}
+export function setTravelRates(db,s,id,b,check){
+  const {base,special,from,to,version}=b.rates||{};
+  const current=travelRates(s.travelRates);
+  check(current.version===version,"Tarif telah diubah. Perbarui dashboard dahulu.");
+  const valid=x=>Number.isSafeInteger(x)&&x>=1&&x<=1000000;
+  const date=x=>typeof x==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
+  check(valid(base),"Tarif normal harus Rp1 sampai Rp1.000.000 per 2 km.");
+  check(special===null?from===""&&to==="":valid(special)&&date(from)&&date(to)&&from<=to,"Lengkapi tarif khusus dan rentang tanggal yang benar.");
+  s.travelRates={base,special,from,to,version:version+1};
+  db.prepare("INSERT INTO review_log(actor,subject,event,at) VALUES(?,?,?,?)").run(id,id,
+    "Tarif TravelKita per 2 km · Rp"+base+(special?" · Rp"+special+" ("+from+" – "+to+" WIB)":" · tanpa tarif khusus"),Date.now());
+}
+export function travelPrice(meters,settings,now){
+  const {rate,holiday}=travelRates(settings,now);
+  const units=Math.max(1,Math.ceil(meters/2000));
+  return {price:units*rate,rate,units,holiday};
 }
 export async function roadQuote(b,env,check,str){
   const start=point(b.start,check),finish=point(b.finish,check);
@@ -50,7 +68,7 @@ export async function roadQuote(b,env,check,str){
   }
   check(path.length>=2&&[meters,seconds].every(x=>Number.isSafeInteger(x)&&x>0),"Data rute tidak lengkap. Pilih titik lain.");
   check(fare(start,coordinate(path[0])).meters<=250&&fare(finish,coordinate(path.at(-1))).meters<=250,"Pin terlalu jauh dari jalan mobil. Geser ke jalan terdekat.");
-  return {start,finish,origin,destination,path,meters,seconds,traffic,delay,...travelPrice(meters,env)};
+  return {start,finish,origin,destination,path,meters,seconds,traffic,delay,...travelPrice(meters)};
 }
 export function saveQuote(db,id,route){
   const {path,...data}=route;

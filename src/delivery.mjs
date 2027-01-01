@@ -86,7 +86,7 @@ export function delivery({s,id,b,db,check,str,now}){
     else u.cart={};
   }
   if(a==="availability"||a==="driverSettings"){
-    check(u.category==="courier","Khusus kurir.");
+    check(["courier","travelDriver"].includes(u.category),"Khusus mitra pengemudi.");
     if(a==="availability"){
       check(typeof b.online==="boolean");
       u.online=b.online;
@@ -96,8 +96,8 @@ export function delivery({s,id,b,db,check,str,now}){
         check(typeof b[key]==="string"&&b[key].length<=80);
         u[key]=b[key].trim();
       }
-      u.travelCar=b.travelCar==="on";
-      if(u.travelCar)check(u.vehicle&&u.plate,"Lengkapi jenis mobil dan nomor kendaraan.");
+      delete u.travelCar;
+      if(u.category==="travelDriver")check(u.vehicle&&u.plate&&/^\+?\d{8,16}$/.test(u.phone),"Lengkapi jenis mobil, pelat dan nomor telepon aktif.");
       check(Number.isInteger(+b.radius)&&+b.radius>=0&&+b.radius<=200);
       if(b.img){
         check(typeof b.img==="string"&&b.img.length<400000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(b.img),"Pilih foto profil yang lebih kecil.");
