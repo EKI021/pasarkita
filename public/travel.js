@@ -12,19 +12,31 @@ function travelScreen(){
   },cls);
   const route=r=>'<div class="rideRoute"><strong>'+esc(r.origin)+'</strong><strong>'+esc(r.destination)+'</strong></div><b>'+rp(r.price)+' · Tunai</b>'+
     (r.meters?'<small>'+(r.seconds?Math.ceil(r.seconds/60)+' menit · ':'Jarak lurus ')+(r.meters/1000).toLocaleString("id-ID",{maximumFractionDigits:2})+' km</small>':'');
-  const states={open:"Mencari pengemudi",assigned:"Menuju titik jemput",arrived:"Pengemudi tiba",riding:"Dalam perjalanan",done:"Selesai",cancelled:"Dibatalkan"};
+  const states={open:"Mencari pengemudi",assigned:"Menuju titik jemput",arrived:"Pengemudi tiba",riding:"Dalam perjalanan",done:"Selesai",cancelled:"Dibatalkan",expired:"Belum mendapat pengemudi"};
+  function timeline(r){
+    const steps=["open","assigned","arrived","riding","done"];
+    const index=steps.indexOf(r.state);
+    const times={open:r.created,...r.progress};
+    if(index<0){
+      steps.splice(1,4,...steps.slice(1).filter(k=>times[k]),r.state);
+      if(r.state==="expired")times.expired=r.created+900000;
+    }
+    return '<ol class="rideSteps">'+steps.map((k,i)=>'<li class="'+(k===r.state?"current":i<index||times[k]?"passed":"")+'">'+
+      esc(states[k])+(times[k]?'<small>'+when(times[k])+'</small>':"")+'</li>').join("")+'</ol>';
+  }
   if(trip){
     const r=trip;
     const phone=/^\+?[0-9]{8,16}$/.test(r.phone||"")?'<a class="mapLink" href="tel:'+r.phone+'">Telepon pengemudi</a>':"";
-    return '<section class="rideBox"><h3>'+states[r.state]+'</h3>'+(r.state==="open"?'<div class="rideSearch" role="status">Menunggu pengemudi mengambil pesanan</div>':"")+route(r)+
+    return '<section class="rideBox"><small>TravelKita #'+r.id+'</small><h3>'+states[r.state]+'</h3>'+(r.state==="open"?'<div class="rideSearch" role="status">Menunggu pengemudi sampai '+new Date(r.created+900000).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+'</div>':"")+route(r)+
       (r.driver!=null?'<p>'+esc(r.name)+' · '+esc(r.vehicle)+' · '+esc(r.plate)+'</p>'+phone:'<p>Permintaan berlaku 15 menit. Anda bisa kembali ke beranda sambil menunggu.</p>')+
+      timeline(r)+(!driver&&r.state==="assigned"?"<p>Tunggu di titik jemput. Periksa pelat sebelum naik.</p>":"")+
       maps(r.start,"Titik jemput")+maps(r.finish,"Tujuan")+
       (driver&&r.state==="assigned"?action(r,"arrive","Saya sudah tiba"):"")+
       (r.state==="arrived"?(driver?"<p>Menunggu konfirmasi penumpang.</p>":action(r,"board","Saya sudah naik","Nama pengemudi, mobil, dan pelat sudah sesuai?")):"")+
       (r.state==="riding"?(driver?action(r,"finish","Selesaikan perjalanan","Sudah sampai dan menerima pembayaran tunai?"):"<p>Bayar tunai kepada pengemudi saat tiba.</p>"):action(r,"cancel","Batalkan perjalanan","Batalkan perjalanan ini?","link"))+
       B("Perbarui status",()=>api(undefined,{},"travel"),"soft")+'</section>';
   }
-  const past=history.length?'<details class="ridePast"><summary>Riwayat perjalanan</summary>'+history.map(r=>'<section class="rideBox">'+states[r.state]+' · '+when(r.created)+route(r)+'</section>').join("")+'</details>':"";
+  const past=history.length?'<details class="ridePast"><summary>Riwayat perjalanan · '+states[history[0].state]+'</summary>'+history.map(r=>'<section class="rideBox">'+'#'+r.id+' · '+states[r.state]+' · '+when(r.created)+route(r)+timeline(r)+'</section>').join("")+'</details>':"";
   if(driver){
     if(u.review!=="approved")return '<p>TravelKita memerlukan persetujuan verifikasi mitra.</p>'+go("Verifikasi mitra","partner","primary")+past;
     if(!u.vehicle||!u.plate||!u.phone)return "<p>Lengkapi data mobil, pelat dan nomor telepon Anda.</p>"+go("Atur mobil TravelKita","driverSettings","primary")+past;
@@ -35,11 +47,11 @@ function travelScreen(){
   }
   const place=(name,label)=>'<div class="ridePlace"><label>'+label+'<input type="search" autocomplete="off" maxlength="160" placeholder="Cari jalan, desa, atau tempat" id="'+name+'"></label>'+
     '<div class="rideChoices"></div></div>';
-  return '<section id="planner">'+place("rideFrom","Jemput di")+place("rideTo","Antar ke")+
+  return (history.length?'<div class="rideLast">Perjalanan #'+history[0].id+' · '+states[history[0].state]+' '+B("Lihat progres",()=>{const box=$("panel").querySelector(".ridePast");box.open=true;box.scrollIntoView()},"link")+'</div>':"")+'<section id="planner">'+place("rideFrom","Jemput di")+place("rideTo","Antar ke")+
     '<div class="rideTools">'+B(I("locate-fixed")+" GPS saya",()=>$("rideMap")?.useGps(),"link")+
     '<span id="rideHint">Ketuk peta untuk memilih titik jemput</span></div>'+
     '<div id="rideMap"></div><div id="estimate" aria-live="polite">Pilih dua alamat untuk melihat tarif dan waktu tempuh.</div>'+
-    '<div id="rideBook"></div><small>Alamat dicari melalui Photon. Koordinat dikirim ke penyedia rute. Bayar tunai saat tiba.</small></section>'+past;
+    '<div id="rideBook"></div><small>Pusat wilayah © <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Alamat jalan melalui Photon. Koordinat dikirim ke penyedia rute. Bayar tunai saat tiba.</small></section>'+past;
 }
 function bindRideMap(){
   const el=$("rideMap"),info=$("estimate"),book=$("rideBook"),inputs=[$("rideFrom"),$("rideTo")];
@@ -57,10 +69,18 @@ function bindRideMap(){
     $("rideHint").textContent="Ketuk peta untuk "+(i?"tujuan":"titik jemput");
   };
   focus(0);
+  const pending=()=>{
+    book.innerHTML=B("Pesan TravelKita",()=>{
+      const i=pins[0]?1:0;
+      inputs[i].focus();
+      info.textContent="Pilih hasil pencarian, GPS, atau pin peta untuk "+(i?"tujuan.":"penjemputan.");
+    },"primary");
+  };
+  pending();
   const reset=()=>{
     revision++;clearTimeout(timer);clearTimeout(expiry);
     if(line)line.remove();
-    book.replaceChildren();info.textContent="Pilih dua alamat untuk melihat tarif dan waktu tempuh.";
+    pending();info.textContent="Pilih hasil pencarian atau ketuk peta. Periksa kedua pin sebelum memesan.";
     inputs.forEach(input=>input.parentNode.nextElementSibling.replaceChildren());
   };
   async function get(data){
@@ -71,7 +91,7 @@ function bindRideMap(){
   }
   async function estimate(){
     const rev=++revision;
-    book.replaceChildren();info.textContent="Menghitung rute mobil…";
+    book.innerHTML='<button disabled class="primary">Menghitung tarif…</button>';info.textContent="Menghitung rute mobil…";
     try{
       const d=await get({op:"route",origin:inputs[0].value,destination:inputs[1].value,start:pins[0],finish:pins[1]});
       if(rev!==revision||!el.isConnected)return;
@@ -83,19 +103,20 @@ function bindRideMap(){
         (d.meters/1000).toLocaleString("id-ID",{maximumFractionDigits:2})+' km · ±'+minutes+' menit</strong><br>Perkiraan tiba '+arrival+' jika berangkat sekarang'+
         '<small>'+ (d.traffic?"TomTom · Memperhitungkan lalu lintas"+(d.delay?" · keterlambatan ±"+Math.ceil(d.delay/60)+" menit":""):"OSRM · Estimasi tanpa lalu lintas langsung")+
         '</small><small>'+(d.holiday?"Tarif khusus · ":"")+rp(d.rate)+"/2 km × "+d.units+" · Dibulatkan ke atas"+'</small>';
-      book.innerHTML=form("travel",'<input type="hidden" name="op" value="request"><input type="hidden" name="quoteId" value="'+d.quoteId+'">',"Cari pengemudi · "+rp(d.price),"travel");
+      book.innerHTML=form("travel",'<input type="hidden" name="op" value="request"><input type="hidden" name="quoteId" value="'+d.quoteId+'">',"Pesan TravelKita · "+rp(d.price),"travel");
       expiry=setTimeout(()=>{if(rev===revision)retry("Tarif kedaluwarsa.")},180000);
     }catch(e){if(rev===revision&&el.isConnected)retry(e.message)}
   }
   el.retryQuote=()=>retry("Tarif perlu diperbarui.");
   function retry(message){
     info.textContent=message;
-    book.innerHTML=B("Hitung ulang",estimate,"soft");
+    book.innerHTML=B("Hitung ulang rute",estimate,"primary");
   }
   function choose(i,pin,label){
     if(!el.isConnected)return;
     reset();pins[i]=pin;
     inputs[i].value=label||("Pin "+(i?"tujuan":"jemput")+" di peta");
+    inputs[i].setAttribute("aria-description","Titik dipilih");
     const ll=pin.split(",").map(Number);
     markers[i]?.remove();
     markers[i]=L.marker(ll,{draggable:true,icon:L.divIcon({className:"ridePin pin"+i,html:i?"B":"A",iconSize:[28,28]})}).addTo(map);
@@ -110,24 +131,33 @@ function bindRideMap(){
   };
   map.on("click",e=>pick(selected,e.latlng));
   inputs.forEach((input,i)=>{
-    input.onfocus=()=>focus(i);
+    input.onfocus=()=>{focus(i);if(!pins[i]&&input.value.trim().length>=3)input.oninput()};
     input.oninput=()=>{
-      reset();focus(i);markers[i]?.remove();pins[i]=null;
+      reset();input.removeAttribute("aria-description");focus(i);markers[i]?.remove();pins[i]=null;
       const text=input.value.trim(),rev=revision,list=input.parentNode.nextElementSibling;
       if(text.length<3)return;
       timer=setTimeout(async()=>{
         const pin=fromMaps(text);
         if(pin)return choose(i,pin);
         list.textContent="Mencari lokasi…";
-        try{
-          const {items}=await get({op:"search",input:text});
-          if(rev!==revision||!el.isConnected)return;
-          list.textContent=items.length?"":"Alamat belum ditemukan. Pilih pin di peta.";
+        const valid=()=>rev===revision&&el.isConnected;
+        function append(items,local){
+          if(!valid())return;
           for(const item of items){
-            const btn=document.createElement("button");btn.type="button";btn.textContent=item.label;
+            const btn=document.createElement("button");btn.type="button";
+            btn.textContent=item.label+(local?" · Pusat wilayah (perkiraan)":"");
             btn.onclick=()=>choose(i,item.pin,item.label);list.append(btn);
           }
-        }catch(e){if(rev===revision)list.textContent=e.message}
+        }
+        const remote=get({op:"search",input:text}).catch(()=>({items:[]}));
+        const local=await travelRegions(text);
+        if(!valid())return;
+        if(local.length){list.replaceChildren();append(local,true)}
+        const {items}=await remote;
+        if(!valid())return;
+        if(!local.length)list.replaceChildren();
+        append(items,false);
+        if(!list.children.length)list.textContent="Alamat belum ditemukan. Ketuk lokasi di peta atau gunakan GPS.";
       },550);
     };
   });

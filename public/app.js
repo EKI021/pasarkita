@@ -775,7 +775,7 @@ function show(v, k) {
       t="Notifikasi";s=notificationCenter();break;
     case "orders":
       t=u.category==="courier"?"Tugas pengiriman":isKitchen()?"Pesanan dapur":u.category==="seller"?"Pesanan toko":"Pesanan";
-      s=B("Perbarui",()=>api(undefined,{},v),"link")+orderList();
+      s=(u.category==="buyer"?go(I("map-pin")+(u.travel?.trip?" Lacak perjalanan TravelKita":" Pesan mobil dan riwayat TravelKita"),"travel","soft"):"")+B("Perbarui",()=>api(undefined,{},v),"link")+orderList();
       break;
     case "forgot":
       t="Atur ulang kata sandi";

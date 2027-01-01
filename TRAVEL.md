@@ -1,6 +1,6 @@
-# TravelKita v4.7.2
+# TravelKita v4.7.3
 
-Pilih hasil pencarian Photon atau tentukan pin dengan GPS dan peta. Pastikan titik A dan B sesuai. Jarak, waktu, dan harga dihitung server untuk rute mobil. Tarif berlaku tiga menit sejak perhitungan. Pesanan terbuka selama 15 menit. Bayar tunai di tujuan. Pesanan lama tetap menggunakan nilai saat dipesan.
+Pilih saran wilayah Indonesia atau alamat dari Photon atau tentukan pin dengan GPS dan peta. Pastikan titik A dan B sesuai. Jarak, waktu, dan harga dihitung server untuk rute mobil. Tarif berlaku tiga menit sejak perhitungan. Pesanan terbuka selama 15 menit. Bayar tunai di tujuan. Pesanan lama tetap menggunakan nilai saat dipesan.
 
 ## Tarif dan pemesanan
 
@@ -26,4 +26,10 @@ Jangan menaruh kunci di kode klien. Bila kunci belum ada atau layanan gagal, apl
 
 ## Batas uji lapangan
 
-Pencarian menggunakan Photon, tampilan peta menggunakan Leaflet dan ubin OpenStreetMap. Penyedia menerima teks pencarian atau koordinat yang diperlukan. Layanan publik Photon dan OSRM untuk uji coba terbatas, tanpa jaminan kapasitas. Sebelum membuka akses massal, gunakan layanan dengan kuota yang sesuai atau instal server sendiri, tinjau kebijakan ubin dan atribusi, tarif angkutan setempat, serta izin dan perlindungan data. Kunci dan data perjalanan tidak boleh dimasukkan ke log.
+Pencarian jalan menggunakan Photon, tampilan peta menggunakan Leaflet dan ubin OpenStreetMap. Penyedia menerima teks pencarian atau koordinat yang diperlukan. Layanan publik Photon dan OSRM untuk uji coba terbatas, tanpa jaminan kapasitas. Sebelum membuka akses massal, gunakan layanan dengan kuota yang sesuai atau instal server sendiri, tinjau kebijakan ubin dan atribusi, tarif angkutan setempat, serta izin dan perlindungan data. Kunci dan data perjalanan tidak boleh dimasukkan ke log.
+
+## Pencarian wilayah dan pelacakan
+
+Hasil bertanda Pusat wilayah menunjukkan perkiraan lokasi. Perbesar peta dan geser pin ke tempat yang tepat. Tekan Pesan TravelKita setelah harga tampil. Buka Pesanan → Lacak perjalanan TravelKita untuk memantau pengemudi. Tekan Saya sudah naik setelah masuk kendaraan.
+
+Indeks di public/geo berasal dari [GeoNames Indonesia](https://download.geonames.org/export/dump/ID.zip) © [GeoNames](https://www.geonames.org/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Nama dan koordinat disaring, dilengkapi informasi wilayah dari public/wilayah-2025.json, lalu dipisah berdasarkan huruf awal. Indeks sudah disertakan. Untuk membuat ulang, ekstrak ID.txt dan jalankan `python3 scripts/travel-index.py ID.txt`.

@@ -32,12 +32,14 @@ test("TravelKita · akses, privasi, pengemudi tunggal, tarif dan penyelesaian",a
   run(1,"arrive");run(0,"board");
   assert.throws(()=>run(0,"cancel"));
   run(1,"finish");
+  assert.deepEqual(Object.keys(view(0).history[0].progress).sort(),["arrived","assigned","done","riding"]);
   assert.equal(view(0).history[0].price,35000);
   assert.equal(db.prepare("SELECT start FROM trips").get().start,null);
   assert.equal(s.orders.length,0);
   run(0,"request",fresh());run(0,"cancel",{tripId:2});
   run(0,"request",fresh());db.exec("UPDATE trips SET created=0");
   assert.equal(view(1).offers.length,0);
+  assert.equal(view(0).history[0].state,"expired");
   assert.throws(()=>run(1,"accept",{car:true,tripId:3}));
 });
 test("Rute jalan, tarif minimum, lalu lintas dan kegagalan penyedia",async t=>{
@@ -72,4 +74,13 @@ test("Tarif TravelKita tiap 2 km, tanggal inklusif WIB dan pembaruan terlindungi
   assert.equal(price("2027-01-02T16:59:59Z"),15000);
   assert.equal(price("2027-01-02T17:00:00Z"),10000);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM review_log").get().n,1);
+});
+
+test("Alamat TravelKita dari indeks Indonesia tanpa Photon",async()=>{
+  const vm=require("node:vm"),fs=require("node:fs");
+  const lookup=vm.runInNewContext(fs.readFileSync("public/ride-places.js","utf8")+"\ntravelRegions",{fetch:async url=>({json:()=>JSON.parse(fs.readFileSync("public"+url.split("?")[0]))})});
+  const [a]=await lookup("pulai payung ipuh muko muko bengkulu");
+  assert.match(a.label,/Pulai Payung, Kec. Ipuh, Kabupaten Mukomuko/);
+  assert.equal(a.pin,"-2.993610,101.490560");
+  assert.equal((await lookup("kota bengkulu"))[0].pin,"-3.800440,102.265540");
 });

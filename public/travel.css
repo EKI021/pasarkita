@@ -54,3 +54,17 @@
 #travelPricing input{min-width:0}
 @media(min-width:1024px){#devResults .reviewStats{grid-template-columns:repeat(7,minmax(0,1fr))}}
 @media(max-width:700px){.travelDesk{grid-template-columns:1fr;gap:0}}
+#rideBook{position:sticky;bottom:0;background:#fffaf5;padding:6px 0;z-index:2}
+.ridePlace input[aria-description]{border-color:#c57288;background:#fff1f4}
+.rideChoices:empty{display:none}
+.rideChoices:not(:empty){border-radius:12px;background:white;border:1px solid #f1ddd6;padding:6px}
+.rideSteps{margin:6px 0;padding:0;list-style:none}
+.rideSteps li{position:relative;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0 9px 24px;color:#856f6b;font-size:14px}
+.rideSteps li:before{content:"";position:absolute;left:1px;border:2px solid #d7c1b9;border-radius:50%;width:9px;height:9px;background:white;z-index:1}
+.rideSteps li:not(:last-child):after{content:"";position:absolute;left:6px;top:50%;height:100%;border-left:2px solid #dfcdc6}
+.rideSteps li.passed:after,.rideSteps li.passed:before,.rideSteps li.current:before{border-color:#b42553}
+.rideSteps li.passed:before,.rideSteps li.current:before{background:#b42553}
+.rideSteps li.current{font-weight:750;color:#a62049}
+.rideSteps li.current:before{box-shadow:0 0 0 4px #fad4de}
+.rideSteps li small{font-size:11px;flex:none}
+.rideLast{margin:0 0 14px;border-radius:12px;background:#ffebf0;padding:12px}
