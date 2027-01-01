@@ -44,7 +44,7 @@ function foodScreen(owner){
         '</small><small>Mulai '+rp(Math.min(...(ready.length?ready:dishes).map(p=>p.price)))+'</small></span>'+I("chevron-right"),()=>show("food",i),"foodTile");
     }else for(const p of dishes){
       html+='<div data-kind="'+esc(p.food)+'">'+B('<img alt="" src="'+p.img+'"><span><strong>'+esc(p.name)+'</strong><small>'+esc(p.food)+' · '+p.prep+
-        ' menit</small><small>'+(!p.open?"Tutup":p.stock?p.stock+" porsi":"Habis")+'</small><b>'+priceLabel(p)+'</b></span>'+I("chevron-right"),()=>show("detail",p.id),"foodTile")+(u.category==="buyer"&&p.stock?B("+ Keranjang",()=>api("cart",{id:p.id,delta:1},"foodCart"),"soft"):"")+'</div>';
+        ' menit</small><small>'+(!p.stock?'<b class="soldText">Stok habis</b>':p.open?p.stock+" porsi":"Tutup")+'</small><b>'+priceLabel(p)+'</b></span>'+I("chevron-right"),()=>show("detail",p.id),"foodTile")+(u.category==="buyer"&&p.stock?B("+ Keranjang",()=>api("cart",{id:p.id,delta:1},"foodCart"),"soft"):"")+'</div>';
     }
   }
   return html+(foodCount()?go("Keranjang Food · "+foodCount()+" porsi","foodCart","primary foodBag"):"");

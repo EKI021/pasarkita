@@ -274,6 +274,11 @@ function note(s) {
   clearTimeout(timer);
   timer = setTimeout(() => el("toast", ""), 2700);
 }
+function productPhoto(p,cls){
+  const image=`<img class="${cls}" src="${p.img}" alt="${esc(p.name)}">`;
+  if(p.stock!==0)return image;
+  return `<div class="soldPhoto">${image}<span class="soldBadge">${I("package-x")} Stok habis</span></div>`;
+}
 function render() {
   const inboxButton=id==null?"":'<button class="chatLaunch" aria-label="Chat" data-view="inbox">'+I("message-circle")+'Chat</button>';
   const seller=isMerchant();
@@ -337,7 +342,7 @@ ${id === null ? go("Masuk", "login", "primary") : go("<b>" + esc(u.name.slice(0,
     list
       .map(
         (p) =>
-          `<article class=card tabindex=0 data-detail="${p.id}"><img class=photo src="${p.img}" alt="${esc(p.name)}">${p.off ? "<span class=discount>-" + p.off + "%</span>" : ""}<button aria-label=Favorit class="heart ${u.fav.includes(p.id) ? "liked" : ""}" data-fav="${p.id}">${I("heart")}</button><div class=info>${esc(p.name)}<div class=price>${rp(p.price)}</div>${p.off ? "<del>" + rp(p.basePrice||p.price) + "</del><br>" : ""}<small>${esc(p.shop)} · Stok ${p.stock}</small>${cardSummary(p.id)}</div></article>`,
+          `<article class=card tabindex=0 data-detail="${p.id}">${productPhoto(p,"photo")}${p.off ? "<span class=discount>-" + p.off + "%</span>" : ""}<button aria-label=Favorit class="heart ${u.fav.includes(p.id) ? "liked" : ""}" data-fav="${p.id}">${I("heart")}</button><div class=info>${esc(p.name)}<div class=price>${rp(p.price)}</div>${p.off ? "<del>" + rp(p.basePrice||p.price) + "</del><br>" : ""}<small>${esc(p.shop)}${p.stock===0?"":" · Stok "+p.stock}</small>${cardSummary(p.id)}</div></article>`,
       )
       .join("") || '<div class="box blank">Belum ada produk di sini.</div>',
   );
@@ -490,7 +495,7 @@ function show(v, k) {
           .map((i) =>
             item(
               products[i],
-              B("Lihat", () => show("detail", i)),
+              (products[i].stock===0?'<small class="soldText">Stok habis</small>':"")+B("Lihat", () => show("detail", i)),
             ),
           )
           .join("") || empty;
@@ -514,24 +519,29 @@ function show(v, k) {
     case "detail":
       if(!p||p.deleted){t="Produk tidak tersedia";s="Produk sudah dihapus oleh toko.";break}
       t = p.food?"Detail menu":"Detail Produk";
-      s =
-        `<img class=detail src="${p.img}"><h3>${esc(p.name)}</h3><div class=price>${priceLabel(p)}</div><p>${esc(p.shop)} · ${p.food?esc(p.food)+" · "+p.prep+" menit":cats[p.cat]} · Stok ${p.stock}</p><p>${esc(p.desc || "")}</p>` +
-        (["seller","courier","food","travelDriver"].includes(u.category)?"":B(
-          I("heart") +
-            (u.fav.includes(k) ? "Hapus dari favorit" : "Simpan favorit"),
-          () => api("fav", { id: k }, "detail", k),
-        )) +
-        (p.owner === id
-          ? go("Kelola produk", "seller", "primary")
-          : ["seller","courier","food","travelDriver"].includes(u.category)?"":p.food?foodActions(p):p.stock
-            ? B(
-                "Tambah ke Keranjang",
-                () => api("cart", { id: k, delta: 1 }, "cart"),
-                "primary",
-              )
-            : " Stok habis");
-      if(p.food&&u.category==="buyer")s+=B("Lihat menu restoran",()=>show("food",p.owner),"link")+(foodCount()?go("Keranjang Food","foodCart","link"):"");
-      s+=reportButton("product",k);
+      {
+        const shopper=!["seller","courier","food","travelDriver"].includes(u.category);
+        const sold=p.stock===0;
+        const favorite=u.fav.includes(k);
+        const category=p.food?esc(p.food)+" · "+p.prep+" menit":cats[p.cat];
+        s=productPhoto(p,"detail")+
+          `<section class="productSheet">
+            <div class="productMeta">${I("store")}<strong>${esc(p.shop)}</strong><span>${category}</span></div>
+            <h3>${esc(p.name)}</h3>
+            <div class="productCost"><div class="price">${priceLabel(p)}</div>${sold?"":"<small>Stok "+p.stock+"</small>"}</div>
+            ${p.desc?"<p>"+esc(p.desc)+"</p>":""}
+          </section>`;
+        if(sold&&shopper){
+          s+='<div class="stockNotice">'+I("package-open")+
+            '<div><strong>Belum bisa dipesan</strong><small>Stok di toko ini sudah habis.</small></div>'+
+            B(I("refresh-cw")+" Cek stok",()=>api(undefined,{},"detail",k),"stockCheck")+'</div>';
+        }
+        if(p.owner===id)s+=go("Kelola produk","seller","primary");
+        else if(shopper&&!sold)s+=p.food?foodActions(p):B("Tambah ke Keranjang",()=>api("cart",{id:k,delta:1},"cart"),"primary");
+        if(p.food&&u.category==="buyer")s+=B("Lihat menu restoran",()=>show("food",p.owner),"link")+(foodCount()?go("Keranjang Food","foodCart","link"):"");
+        s+='<div class="productTools">'+(shopper?B(I("heart")+(favorite?"Hapus dari favorit":"Simpan favorit"),
+          ()=>api("fav",{id:k},"detail",k),favorite?"liked":""):"")+reportButton("product",k)+'</div>';
+      }
       if(network)s+='<div class="personRow">Penjual '+person(p.owner)+connect(p.owner)+'</div>'+conversation("product",k);
       break;
     case "foodCart":
@@ -719,7 +729,7 @@ function show(v, k) {
             <div class="invDetails">
               <img src="${x.img}" alt="">
               <div><b>${esc(x.name)}</b><strong>${priceLabel(x)}</strong>
-              <small>${x.food?"Pasar Food · "+esc(x.food):cats[x.cat]} · Stok ${x.stock} · Produk #${x.id}</small></div>
+              <small>${x.food?"Pasar Food · "+esc(x.food):cats[x.cat]} · ${x.stock===0?'<b class="soldText">Stok habis</b>':"Stok "+x.stock} · Produk #${x.id}</small></div>
             </div>
             ${network ? B("Diskusi produk · "+(network.threads["product:"+x.id]?.comments.length||0),()=>show("detail",x.id),"link") : ""}
             <div class="invActions">

@@ -128,3 +128,34 @@ header button:has(.noticeBadge){position:relative}
 .pushReport{padding:12px;background:#fffaf6;border-radius:14px;border:1px solid #efc7ce}
 .pushReport small{display:block;margin-top:4px}
 .pushReport p{margin:8px 0}
+
+/* Katalog dan detail produk */
+.soldPhoto{position:relative;isolation:isolate;overflow:hidden;background:#482727}
+.soldPhoto:has(.detail){border-radius:16px}
+.soldPhoto img{display:block;filter:saturate(.38);opacity:.84}
+.soldPhoto::after{content:"";position:absolute;inset:52% 0 0;background:linear-gradient(transparent,#30132975);pointer-events:none}
+.soldBadge{display:inline-flex;align-items:center;gap:6px;position:absolute;z-index:1;bottom:14px;left:14px;border:1px solid #ffffff59;border-radius:30px;padding:8px 14px;background:#70203ced;color:white;font-size:14px;font-weight:750;line-height:1.25}
+.soldBadge svg{width:18px;height:18px;color:#ffdce5}
+.card .soldBadge{bottom:8px;left:8px;font-size:12px;padding:5px 9px;gap:4px}
+.card .soldBadge svg{width:15px;height:15px}
+.soldText{color:#982345;background:#ffe6ec;padding:3px 7px;border-radius:7px;font-weight:700}
+.productSheet{margin:16px 0;overflow-wrap:anywhere}
+.productMeta,.productCost,.productTools,.productTools button,.stockCheck{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.productMeta{color:#795952;font-size:14px}
+.productMeta svg{width:17px;height:17px;color:var(--g)}
+.productMeta span{padding-left:9px;border-left:1px solid #dcbfb8}
+.productSheet h3{margin:9px 0 4px;font-size:clamp(21px,4vw,25px);line-height:1.25}
+.productCost{justify-content:space-between}
+.productCost .price{margin:0;font-size:21px}
+.productSheet p{color:#674b44;margin:10px 0 0;line-height:1.5}
+.stockNotice{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:14px;border-radius:16px;background:#ffebee;color:#782441;border:1px solid #f5cfd6}
+.stockNotice>svg{width:25px;height:25px}
+.stockNotice div{flex:1 1 148px}
+.stockNotice small{display:block;margin-top:3px;color:#805251;line-height:1.4}
+.stockNotice .stockCheck{background:#fffaf7;border:1px solid #e8b9c5;border-radius:12px;font-size:14px;color:#a01f4a;min-height:44px;padding:8px 11px;justify-content:center}
+.productTools{margin:12px 0;gap:10px}
+.productTools button{flex:1 1 auto;justify-content:center;border-radius:12px;font-weight:700;min-height:46px;padding:9px 12px;background:#fffdfa;border:1px solid #ead4ca;font-size:14px;color:#653c38}
+.productTools button:first-child:not(.link){color:#aa214d;border-color:#edbcc8}
+.productTools svg,.stockCheck svg{width:18px;height:18px}
+.stockCheck:hover,.productTools button:hover{background:#ffe4ec}
+@media(max-width:380px){.stockNotice .stockCheck{width:100%}.productTools button{padding-inline:7px;gap:5px;font-size:13px}}

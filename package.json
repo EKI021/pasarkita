@@ -1,6 +1,6 @@
 {
   "name": "pasarkita",
-  "version": "4.7.5",
+  "version": "4.7.6",
   "description": "",
   "scripts": {
     "android:links": "node android-links.cjs",
