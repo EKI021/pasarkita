@@ -84,3 +84,24 @@ test("Alamat TravelKita dari indeks Indonesia tanpa Photon",async()=>{
   assert.equal(a.pin,"-2.993610,101.490560");
   assert.equal((await lookup("kota bengkulu"))[0].pin,"-3.800440,102.265540");
 });
+
+test("TravelKita Pulai Payung–Sawah Lebar: cadangan saat layanan gagal dan pesan akses jalan",async t=>{
+ const {roadQuote}=await import("./src/routes.mjs");
+ const b={start:"-2.993610,101.490560",finish:"-3.794720,102.286670",origin:"Pulai Payung",destination:"Sawah Lebar"};
+ const quote=(allow)=>roadQuote(b,{},(ok,msg)=>assert.ok(ok,msg),String,allow);
+ const calls=[];
+ const mock=t.mock.method(globalThis,"fetch",async url=>{
+   calls.push(url);
+   if(calls.length===1)throw new Error("timeout");
+   return Response.json({code:"Ok",routes:[{distance:171875.7,duration:7562.3,geometry:{coordinates:[[101.490476,-2.993729],[102.286621,-3.794987]]}}]});
+ });
+ const q=await quote();
+ assert.equal(q.price,430000);assert.equal(q.meters,171876);
+ assert.match(calls[1],/^https:\/\/routing\.openstreetmap\.de\/routed-car\//);
+ mock.mock.mockImplementation(async()=>Response.json({code:"NoRoute"},{status:400}));
+ await assert.rejects(quote(),/akses jalan/);
+ assert.equal(mock.mock.callCount(),3);
+ mock.mock.mockImplementation(async()=>new Response(null,{status:429}));
+ await assert.rejects(quote(()=>false),/sementara tidak tersedia/);
+ assert.equal(mock.mock.callCount(),4);
+});

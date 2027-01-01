@@ -51,7 +51,7 @@ function travelScreen(){
     '<div class="rideTools">'+B(I("locate-fixed")+" GPS saya",()=>$("rideMap")?.useGps(),"link")+
     '<span id="rideHint">Ketuk peta untuk memilih titik jemput</span></div>'+
     '<div id="rideMap"></div><div id="estimate" aria-live="polite">Pilih dua alamat untuk melihat tarif dan waktu tempuh.</div>'+
-    '<div id="rideBook"></div><small>Pusat wilayah © <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Alamat jalan melalui Photon. Koordinat dikirim ke penyedia rute. Bayar tunai saat tiba.</small></section>'+past;
+    '<div id="rideBook"></div><small>Pusat wilayah © <a href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Alamat jalan melalui Photon. Koordinat dikirim ke penyedia rute, termasuk routing.openstreetmap.de jika layanan utama terganggu. Bayar tunai saat tiba.</small></section>'+past;
 }
 function bindRideMap(){
   const el=$("rideMap"),info=$("estimate"),book=$("rideBook"),inputs=[$("rideFrom"),$("rideTo")];
@@ -90,6 +90,7 @@ function bindRideMap(){
     return d;
   }
   async function estimate(){
+    map.fitBounds(L.latLngBounds(markers.map(m=>m.getLatLng())),{padding:[36,36],maxZoom:17});
     const rev=++revision;
     book.innerHTML='<button disabled class="primary">Menghitung tarif…</button>';info.textContent="Menghitung rute mobil…";
     try{

@@ -1,10 +1,13 @@
 import {point,fare} from "./delivery.mjs";
 
-async function get(url){
+async function get(url,provider){
   try{
-    const r=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(8500)});
+    const r=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(provider?6500:8500),
+      headers:{"User-Agent":"PasarKita-TravelKita/4 (+https://pasarkita.myskill.workers.dev)","Accept":"application/json"}});
+    if(provider&&!r.ok)console.warn("TravelKita",provider,r.status);
+    if(provider&&r.status===400)return await r.json();
     if(r.ok)return await r.json();
-  }catch{}
+  }catch(e){if(provider)console.warn("TravelKita",provider,e.name)}
 }
 const coordinate=pair=>pair.map(x=>Number(x).toFixed(6)).join(",");
 export async function travelSearch(b,check,str){
@@ -43,7 +46,7 @@ export function travelPrice(meters,settings,now){
   const units=Math.max(1,Math.ceil(meters/2000));
   return {price:units*rate,rate,units,holiday};
 }
-export async function roadQuote(b,env,check,str){
+export async function roadQuote(b,env,check,str,allowBackup=()=>true){
   const start=point(b.start,check),finish=point(b.finish,check);
   const origin=str(b.origin,160),destination=str(b.destination,160);
   check(start!==finish,"Pilih dua titik yang berbeda.");
@@ -60,9 +63,21 @@ export async function roadQuote(b,env,check,str){
   }
   if(!path){
     const coords=[start,finish].map(p=>p.split(",").reverse().join(",")).join(";");
-    const data=await get("https://router.project-osrm.org/route/v1/driving/"+coords+"?overview=simplified&geometries=geojson&steps=false");
-    const route=data?.routes?.[0];
-    check(data?.code==="Ok"&&route?.geometry?.coordinates?.length,"Rute mobil belum ditemukan. Geser pin ke jalan atau coba lagi.");
+    const query="/route/v1/driving/"+coords+"?overview=simplified&geometries=geojson&steps=false";
+    const valid=d=>{
+      const r=d?.routes?.[0],points=r?.geometry?.coordinates;
+      return d?.code==="Ok"&&Array.isArray(points)&&points.length>=2&&
+        points.every(p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1]))&&
+        Number.isFinite(r.distance)&&Number.isFinite(r.duration);
+    };
+    const noRoad=d=>["NoRoute","NoSegment"].includes(d?.code);
+    let data=await get("https://router.project-osrm.org"+query,"OSRM");
+    if(!valid(data)&&!noRoad(data)&&allowBackup()){
+      data=await get("https://routing.openstreetmap.de/routed-car"+query,"OSRM-DE");
+    }
+    check(!noRoad(data),"Rute mobil tidak ditemukan antara kedua pin. Periksa akses jalan di titik jemput dan tujuan.");
+    check(valid(data),"Rute mobil sementara tidak tersedia. Kedua pin tetap tersimpan di peta. Coba hitung ulang sebentar lagi.");
+    const route=data.routes[0];
     path=route.geometry.coordinates.map(([x,y])=>[y,x]);
     meters=Math.ceil(route.distance);seconds=Math.ceil(route.duration);
   }

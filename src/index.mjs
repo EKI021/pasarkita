@@ -337,7 +337,7 @@ async function beginActivation(profile, res) {
         check(passenger.category==="buyer"&&!restricted(passenger),"Khusus penumpang.");
         check(limit("route:"+id,b.op==="route"?25:45)&&limit("routes:total",120),"Tunggu sebentar sebelum mencari lagi.");
         if(b.op==="search")return res.json(await travelSearch(b,check,str));
-        const route=await roadQuote(b,this.config43,check,str);
+        const route=await roadQuote(b,this.config43,check,str,()=>limit("osrm:backup",1,1000));
         check(current()===id);
         return res.json(saveQuote(db,id,{...route,...travelPrice(route.meters,read().travelRates)}));
       }
