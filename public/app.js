@@ -372,7 +372,6 @@ async function shrink(file, max) {
 async function submitForm(e, a, d, k) {
   e.preventDefault();
   let data = Object.fromEntries(new FormData(e.target));
-  if(a==="travel"){data.start=fromMaps(data.start);data.finish=fromMaps(data.finish)}
   if(a==="pickup"||a==="dispatch")data.pickup=fromMaps(data.pickup);
   if(a==="quote"||a==="address"){
     data.destination=fromMaps(data.destination);
@@ -871,6 +870,7 @@ function show(v, k) {
   if($("devForm"))bindDeveloper();
   if($("partnerForm"))$("partnerForm").onsubmit=e=>{e.preventDefault();partnerSubmit(e.currentTarget)};
   if($("messages"))$("messages").scrollTop=$("messages").scrollHeight;
+  if($("rideMap"))bindRideMap();
   if($("pinStatus"))bindRecipient();
   if(v==="pickup"||v==="dispatch"){
     bindShopAddress();

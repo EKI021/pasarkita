@@ -4,6 +4,7 @@ test("Worker SQLite: pengajuan foto PasarFood",async t=>{
  const script=require("esbuild").buildSync({stdin:{resolveDir:__dirname,contents:`
  import {Market} from "./src/index.mjs";
  globalThis.fetch=async (endpoint,options)=>{
+   if(endpoint.startsWith("https://router.project-osrm.org/"))return Response.json({code:"Ok",routes:[{distance:13000,duration:1300,geometry:{coordinates:[[106,-6],[106,-6.1]]}}]});
    if(endpoint!=="https://fcm.googleapis.com/fcm/send/test"||options.headers["content-encoding"]!=="aes128gcm")throw Error("Unexpected push");
    return new Response(null,{status:201});
  };
@@ -78,7 +79,9 @@ test("Worker SQLite: pengajuan foto PasarFood",async t=>{
  const published=await call(dish);
  assert.equal(published.u.review,"approved");
  assert.equal(published.products[0].name,"Uji");
- const ride=await call({action:"travel",op:"request",origin:"A",destination:"B",start:"-6,106",finish:"-6.1,106",price:"15000"},"admin");
+ const quote=await call({action:"travel",op:"route",origin:"A",destination:"B",start:"-6,106",finish:"-6.1,106",price:"15000"},"admin");
+ const ride=await call({action:"travel",op:"request",quoteId:quote.quoteId,price:1},"admin");
+ assert.equal(ride.u.travel.trip.price,quote.price);
  const tripId=ride.u.travel.trip.id;
  assert.equal((await call({},"driver")).u.travel.offers[0].start,undefined);
  for(const [op,actor] of [["accept","driver"],["arrive","driver"],["board","admin"],["finish","driver"]])

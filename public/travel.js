@@ -11,7 +11,7 @@ function travelScreen(){
     if(!question||confirm(question))api("travel",{op,tripId:r.id,car:op==="accept"},"travel");
   },cls);
   const route=r=>'<div class="rideRoute"><strong>'+esc(r.origin)+'</strong><strong>'+esc(r.destination)+'</strong></div><b>'+rp(r.price)+' · Tunai</b>'+
-    (r.meters?'<small>Jarak lurus '+(r.meters/1000).toLocaleString("id-ID",{maximumFractionDigits:2})+' km</small>':'');
+    (r.meters?'<small>'+(r.seconds?Math.ceil(r.seconds/60)+' menit · ':'Jarak lurus ')+(r.meters/1000).toLocaleString("id-ID",{maximumFractionDigits:2})+' km</small>':'');
   const states={open:"Mencari pengemudi",assigned:"Menuju titik jemput",arrived:"Pengemudi tiba",riding:"Dalam perjalanan",done:"Selesai",cancelled:"Dibatalkan"};
   if(trip){
     const r=trip;
@@ -33,7 +33,102 @@ function travelScreen(){
     return '<h3>Tawaran perjalanan</h3><p>'+esc(u.vehicle)+' · '+esc(u.plate)+'</p>'+go("Ubah kendaraan","driverSettings","link")+
       (offers.map(r=>'<section class="rideBox">'+route(r)+action(r,"accept","Terima perjalanan","Saya menggunakan mobil yang tertera, memiliki izin mengemudi yang berlaku, dan setuju dengan ongkos ini. Nama, nomor telepon dan data mobil dibagikan ke penumpang.")+'</section>').join("")||"<p>Belum ada tawaran perjalanan.</p>")+past;
   }
-  return '<h3>Mau ke mana?</h3><p>Tulis nama area atau tempat umum yang bisa dilihat pengemudi. Titik persis dibagikan setelah tawaran diterima.</p>'+
-    form("travel",'<input type="hidden" name="op" value="request">'+field("origin","Area jemput")+positionField("start","Titik jemput")+field("destination","Area tujuan")+positionField("finish","Titik tujuan")+
-    '<label>Tawaran ongkos tunai (Rp)<input required type="number" min="1" max="999999999" name="price" inputmode="numeric"></label><small style="display:block">Bayar langsung saat tiba. Tawaran berlaku 15 menit.</small>',"Cari pengemudi","travel")+past;
+  const place=(name,label)=>'<div class="ridePlace"><label>'+label+'<input type="search" autocomplete="off" maxlength="160" placeholder="Cari jalan, desa, atau tempat" id="'+name+'"></label>'+
+    '<div class="rideChoices"></div></div>';
+  return '<section id="planner">'+place("rideFrom","Jemput di")+place("rideTo","Antar ke")+
+    '<div class="rideTools">'+B(I("locate-fixed")+" GPS saya",()=>$("rideMap")?.useGps(),"link")+
+    '<span id="rideHint">Ketuk peta untuk memilih titik jemput</span></div>'+
+    '<div id="rideMap"></div><div id="estimate" aria-live="polite">Pilih dua alamat untuk melihat tarif dan waktu tempuh.</div>'+
+    '<div id="rideBook"></div><small>Alamat dicari melalui Photon. Koordinat dikirim ke penyedia rute. Bayar tunai saat tiba.</small></section>'+past;
+}
+function bindRideMap(){
+  const el=$("rideMap"),info=$("estimate"),book=$("rideBook"),inputs=[$("rideFrom"),$("rideTo")];
+  const map=L.map(el,{scrollWheelZoom:false,preferCanvas:true}).setView([-2.5,118],4);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+  const pins=[],markers=[];
+  let selected=0,revision=0,line,timer,expiry;
+  const observer=new MutationObserver(()=>{
+    if(!el.isConnected){observer.disconnect();clearTimeout(timer);clearTimeout(expiry);map.remove()}
+  });
+  observer.observe($("panel"),{childList:true});
+  const focus=i=>{
+    selected=i;
+    inputs.forEach((input,j)=>input.parentNode.parentNode.classList.toggle("picking",i===j));
+    $("rideHint").textContent="Ketuk peta untuk "+(i?"tujuan":"titik jemput");
+  };
+  focus(0);
+  const reset=()=>{
+    revision++;clearTimeout(timer);clearTimeout(expiry);
+    if(line)line.remove();
+    book.replaceChildren();info.textContent="Pilih dua alamat untuk melihat tarif dan waktu tempuh.";
+    inputs.forEach(input=>input.parentNode.nextElementSibling.replaceChildren());
+  };
+  async function get(data){
+    const r=await fetch("/api",{method:"POST",headers:{"Content-Type":"application/json","X-Pasar":"1"},body:JSON.stringify({action:"travel",...data})});
+    const d=await r.json();
+    if(!r.ok)throw Error(d.error||"Periksa koneksi dan coba lagi.");
+    return d;
+  }
+  async function estimate(){
+    const rev=++revision;
+    book.replaceChildren();info.textContent="Menghitung rute mobil…";
+    try{
+      const d=await get({op:"route",origin:inputs[0].value,destination:inputs[1].value,start:pins[0],finish:pins[1]});
+      if(rev!==revision||!el.isConnected)return;
+      if(line)line.remove();
+      line=L.polyline(d.path,{color:"#bd2354",weight:5,opacity:.92}).addTo(map);
+      map.fitBounds(line.getBounds().extend(markers[0].getLatLng()).extend(markers[1].getLatLng()),{padding:[28,28],maxZoom:17});
+      const minutes=Math.ceil(d.seconds/60),arrival=new Date(Date.now()+d.seconds*1000).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"});
+      info.innerHTML='<div class="rideFare"><strong>'+rp(d.price)+'</strong><b>Tunai</b></div><strong>'+
+        (d.meters/1000).toLocaleString("id-ID",{maximumFractionDigits:2})+' km · ±'+minutes+' menit</strong><br>Perkiraan tiba '+arrival+' jika berangkat sekarang'+
+        '<small>'+ (d.traffic?"TomTom · Memperhitungkan lalu lintas"+(d.delay?" · keterlambatan ±"+Math.ceil(d.delay/60)+" menit":""):"OSRM · Estimasi tanpa lalu lintas langsung")+
+        '</small><small>'+rp(d.perKm)+'/km · Minimum '+rp(d.minimum)+'</small>';
+      book.innerHTML=form("travel",'<input type="hidden" name="op" value="request"><input type="hidden" name="quoteId" value="'+d.quoteId+'">',"Cari pengemudi · "+rp(d.price),"travel");
+      expiry=setTimeout(()=>{if(rev===revision)retry("Tarif kedaluwarsa.")},180000);
+    }catch(e){if(rev===revision&&el.isConnected)retry(e.message)}
+  }
+  function retry(message){
+    info.textContent=message;
+    book.innerHTML=B("Hitung ulang",estimate,"soft");
+  }
+  function choose(i,pin,label){
+    if(!el.isConnected)return;
+    reset();pins[i]=pin;
+    inputs[i].value=label||("Pin "+(i?"tujuan":"jemput")+" di peta");
+    const ll=pin.split(",").map(Number);
+    markers[i]?.remove();
+    markers[i]=L.marker(ll,{draggable:true,icon:L.divIcon({className:"ridePin pin"+i,html:i?"B":"A",iconSize:[28,28]})}).addTo(map);
+    markers[i].on("dragend",e=>pick(i,e.target.getLatLng()));
+    if(pins[0]&&pins[1])estimate();
+    else{map.setView(ll,16);focus(1-i)}
+  }
+  const pick=(i,ll)=>choose(i,ll.lat.toFixed(6)+","+ll.lng.toFixed(6));
+  el.useGps=()=>{
+    const i=selected,rev=revision;
+    gps(pin=>{if(rev===revision)choose(i,pin)});
+  };
+  map.on("click",e=>pick(selected,e.latlng));
+  inputs.forEach((input,i)=>{
+    input.onfocus=()=>focus(i);
+    input.oninput=()=>{
+      reset();focus(i);markers[i]?.remove();pins[i]=null;
+      const text=input.value.trim(),rev=revision,list=input.parentNode.nextElementSibling;
+      if(text.length<3)return;
+      timer=setTimeout(async()=>{
+        const pin=fromMaps(text);
+        if(pin)return choose(i,pin);
+        list.textContent="Mencari lokasi…";
+        try{
+          const {items}=await get({op:"search",input:text});
+          if(rev!==revision||!el.isConnected)return;
+          list.textContent=items.length?"":"Alamat belum ditemukan. Pilih pin di peta.";
+          for(const item of items){
+            const btn=document.createElement("button");btn.type="button";btn.textContent=item.label;
+            btn.onclick=()=>choose(i,item.pin,item.label);list.append(btn);
+          }
+        }catch(e){if(rev===revision)list.textContent=e.message}
+      },550);
+    };
+  });
+  requestAnimationFrame(()=>{if(el.isConnected)map.invalidateSize()});
 }

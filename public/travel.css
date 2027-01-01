@@ -19,3 +19,24 @@
 .serviceTiles :is(.foodIcon,.rideIcon,.rideIcon svg){width:clamp(34px,10vw,48px);height:40px;flex:none}
 }
 @media(max-width:355px){.serviceTiles .foodEntry{flex-direction:column;text-align:center}}
+#planner{display:grid;gap:12px;min-width:0}
+#planner small{display:block;color:#735754;font-size:12px;margin-top:5px;line-height:1.45}
+.ridePlace{padding-left:24px;position:relative;min-width:0}
+.ridePlace label{margin:0;font-size:13px;font-weight:700}
+.ridePlace input{margin:4px 0 0;padding:10px 12px;font-size:16px;width:100%;min-width:0}
+.ridePlace.picking input{border-color:#b72851}
+.ridePlace:before{content:"";position:absolute;top:34px;left:1px;width:12px;height:12px;background:#bd2856;border-radius:50%}
+.ridePlace:nth-child(2):before{background:#683d33;border-radius:3px}
+.rideChoices{max-height:175px;overflow:auto;font-size:14px}
+.rideChoices button{padding:12px 4px;display:block;width:100%;text-align:left;border-bottom:1px solid #f1ddd6}
+.rideChoices button:hover{background:#ffeff2}
+.rideTools,.rideFare{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.rideTools{font-size:12px;text-align:right}
+.rideTools button{flex:none;font-size:14px}
+#rideMap{height:clamp(195px,30dvh,310px);border-radius:18px;isolation:isolate;background:#eee5dc}
+#rideMap .ridePin{border-radius:50%;background:#bd2856;color:white;text-align:center;font:bold 14px/24px sans-serif;border:2px solid white;box-shadow:0 2px 5px #38182370}
+#rideMap .pin1{background:#683d33}
+#estimate{border-radius:16px;background:#ffedf0;padding:14px;font-size:14px}
+.rideFare{margin-bottom:6px;color:#982041}.rideFare strong{font-size:24px}
+#rideBook:empty{display:none}
+#rideBook button{width:100%;margin:0}

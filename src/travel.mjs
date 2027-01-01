@@ -1,4 +1,4 @@
-import {point,fare} from "./delivery.mjs";
+
 import {blocked} from "./review.mjs";
 
 export function initTravel(db){
@@ -6,6 +6,10 @@ export function initTravel(db){
     id INTEGER PRIMARY KEY AUTOINCREMENT, rider INTEGER, driver INTEGER,
     state TEXT, created INTEGER, origin TEXT, destination TEXT, start TEXT, finish TEXT,
     price INTEGER, meters INTEGER, vehicle TEXT, plate TEXT)`);
+  db.exec("CREATE TABLE IF NOT EXISTS travel_quotes(token TEXT PRIMARY KEY,rider INTEGER,expires INTEGER,data TEXT)");
+  db.exec("CREATE INDEX IF NOT EXISTS travel_expiry ON travel_quotes(expires)");
+  if(!db.prepare("SELECT name FROM pragma_table_info('trips')").all().some(c=>c.name==="seconds"))
+    db.exec("ALTER TABLE trips ADD COLUMN seconds INTEGER");
   db.exec("CREATE INDEX IF NOT EXISTS trips_available ON trips(state,created)");
   for(const role of ["rider","driver"])
     db.exec("CREATE INDEX IF NOT EXISTS trips_"+role+" ON trips("+role+",id)");
@@ -26,8 +30,15 @@ export function travelView(db,s,id){
   const role=driver?"driver":"rider";
   const history=db.prepare("SELECT id,origin,destination,price,created,state FROM trips WHERE "+role+"=? AND state IN ('done','cancelled') ORDER BY id DESC LIMIT 5").all(id);
   const occupied=driver&&busy(s,id);
-  const offers=driver&&ready(u)&&!occupied?db.prepare("SELECT id,origin,destination,price,meters,created FROM trips WHERE state='open' AND created>? ORDER BY created DESC LIMIT 30").all(cutoff()):[];
-  return {history,offers,occupied};
+  const offers=driver&&ready(u)&&!occupied?db.prepare("SELECT id,origin,destination,start,finish,price,meters,seconds,created FROM trips WHERE state='open' AND created>? ORDER BY created DESC LIMIT 30").all(cutoff()):[];
+  // Only share a broad area until a driver has accepted.
+  const area=(address,pin)=>{
+    const parts=address.split(", ").filter(Boolean);
+    return parts.length>2?parts.slice(-3,-1).join(", "):"Sekitar "+pin.split(",").map(x=>Number(x).toFixed(2)).join(", ");
+  };
+  return {history,occupied,offers:offers.map(({start,finish,origin,destination,...row})=>({
+    ...row,origin:area(origin,start),destination:area(destination,finish)
+  }))};
 }
 export function travel(db,s,id,b,check,str){
   const u=s.users[id],trip=active(db,id);
@@ -40,12 +51,13 @@ export function travel(db,s,id,b,check,str){
   };
   if(b.op==="request"){
     check(u.category==="buyer"&&!trip,"Periksa perjalanan yang masih aktif.");
-    const start=point(b.start,check),finish=point(b.finish,check),{meters}=fare(start,finish);
-    check(meters>0,"Titik jemput dan tujuan harus berbeda.");
-    check(/^\d{1,9}$/.test(b.price)&&+b.price>0,"Isi tawaran ongkos dalam rupiah.");
+    const quote=typeof b.quoteId==="string"&&db.prepare("SELECT data FROM travel_quotes WHERE token=? AND rider=? AND expires>?").get(b.quoteId,id,Date.now());
+    check(quote,"Tarif sudah tidak berlaku. Hitung kembali rute perjalanan.");
+    const {origin,destination,start,finish,price,meters,seconds}=JSON.parse(quote.data);
+    db.prepare("DELETE FROM travel_quotes WHERE rider=?").run(id);
     db.prepare("DELETE FROM trips WHERE state='open' AND created<=?").run(cutoff());
-    db.prepare("INSERT INTO trips(rider,state,created,origin,destination,start,finish,price,meters) VALUES(?,'open',?,?,?,?,?,?,?)")
-      .run(id,Date.now(),str(b.origin,80),str(b.destination,80),start,finish,+b.price,meters);
+    db.prepare("INSERT INTO trips(rider,state,created,origin,destination,start,finish,price,meters,seconds) VALUES(?,'open',?,?,?,?,?,?,?,?)")
+      .run(id,Date.now(),origin,destination,start,finish,price,meters,seconds);
     return;
   }
   check(Number.isSafeInteger(b.tripId));

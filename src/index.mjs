@@ -1,3 +1,4 @@
+import {travelSearch,roadQuote,saveQuote} from "./routes.mjs";
 import {initTravel,travel,travelView} from "./travel.mjs";
 import {initChat,attachment,room,chatSocket,wakeChat} from "./chat.mjs";
 import {initPush,pushAction,queuePush,flushPush,noticeKind,deviceNotice} from "./push.mjs";
@@ -330,6 +331,15 @@ async function beginActivation(profile, res) {
         check(order?.handoff?.photo && [order.owner,order.buyer,order.courier].includes(id),"Bukti tidak tersedia.");
         const data=Buffer.from(db.prepare("SELECT photo FROM delivery_photos WHERE order_id=?").get(b.id).photo);
         return res.json({img:"data:"+imageType(data)+";base64,"+data.toString("base64")});
+      }
+      if(a==="travel"&&["search","route"].includes(b.op)){
+        const passenger=read().users[id];
+        check(passenger.category==="buyer"&&!restricted(passenger),"Khusus penumpang.");
+        check(limit("route:"+id,b.op==="route"?25:45)&&limit("routes:total",120),"Tunggu sebentar sebelum mencari lagi.");
+        if(b.op==="search")return res.json(await travelSearch(b,check,str));
+        const route=await roadQuote(b,this.config43,check,str);
+        check(current()===id);
+        return res.json(saveQuote(db,id,route));
       }
       if(a==="places"){
         const user=read().users[id];
