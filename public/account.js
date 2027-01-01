@@ -81,7 +81,7 @@ function accountPage(v){
     [["package","Pesanan","orders"],["heart","Favorit","fav"],["map-pin","Alamat","address"]];
   switch(v){
     case "account":return ["Akun saya",hero+
-      "<small>ID akun #"+id+"</small>"+(u.developer?group(row("shield","Dashboard developer","Semua akun dan verifikasi mitra","developer")):"")+
+      "<small>ID akun #"+id+"</small>"+(u.developer?group(row("shield","Dashboard Team IT","Armada, operasional dan verifikasi mitra","developer")):"")+
       (seller||courier||travel?group(row("shield-check","Verifikasi mitra",reviewLabels[u.review||"legacy"],"partner")):"")+
       '<div class="accountTiles">'+tiles.map(([i,l,d])=>go(I(i)+l,d)).join("")+'</div>'+
       (courier?courierSummary():seller&&u.shop?group(row("store",esc(u.shop),"Titik jemput dan pembayaran","dispatch")):"")+

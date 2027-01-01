@@ -1,3 +1,4 @@
+import {fleet} from "./fleet.mjs";
 import {travelPrice,travelRates,setTravelRates,travelSearch,roadQuote,saveQuote} from "./routes.mjs";
 import {initTravel,travel,travelView} from "./travel.mjs";
 import {initChat,attachment,room,chatSocket,wakeChat} from "./chat.mjs";
@@ -482,9 +483,12 @@ async function beginActivation(profile, res) {
         const actor=read().users[id];
         check(this.policy.admin(actor,id)&&this.policy.valid(b.secret),"Akses developer ditolak.");
         check(limit("dev:"+id,100),"Tunggu sebentar.");
-        if(!db.prepare("SELECT actor FROM factor WHERE actor=? AND session=? AND until>?").get(id,sha(token+env.DEVELOPER_TOTP),now()))
+        if(!db.prepare("SELECT actor FROM factor WHERE actor=? AND session=? AND until>?").get(id,sha(token+env.DEVELOPER_TOTP),now())){
+          check(b.op!=="fleet","Sesi berakhir. Masukkan kode Authenticator baru.");
           check(limit("totp:"+id,6),"Tunggu sebelum mencoba kode baru.");
+        }
         factor(db,env,id,token,b.code,check);
+        if(b.op==="fleet")return res.json(fleet(db,read(),b));
         check(!["fund","reconcile"].includes(b.op),"Setoran dilakukan langsung antara toko dan kurir.");
         if(b.op==="checkpoint"){
           const bookmark=await ctx.storage.getCurrentBookmark();
@@ -570,7 +574,7 @@ async function beginActivation(profile, res) {
       }
       if(a==="developer"||a==="applyPartner"){
         quote=review({db,s,id,b,policy:this.policy,check,str});
-        if(a==="developer"&&b.op==="list")Object.assign(quote,overview(db,s,b),{travelRates:travelRates(s.travelRates)});
+        if(a==="developer"&&b.op==="list")Object.assign(quote,overview(db,s,b),{fleet:fleet(db,s),travelRates:travelRates(s.travelRates)});
         if(quote)return;
       }
       if(blocked(u))check(!["product","stock","discount","claim"].includes(a)&&

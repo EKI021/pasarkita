@@ -8,3 +8,4 @@ const updated = html
   .replace(footer, (_, prefix) => prefix + version)
   .replace(/\?v=[\w.+-]+(?=")/g, "?v=" + version);
 if (updated !== html) fs.writeFileSync(file, updated);
+fs.writeFileSync("public/version.json", JSON.stringify({version})+"\n");

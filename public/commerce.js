@@ -47,7 +47,7 @@ function receiveNotices(d){
 }
 function bellCount(){
   const count=notices.filter(n=>n.seq>seenNotice).length;
-  return count?'<span class="badge noticeBadge">'+count+'</span>':"";
+  return appRelease.dot()+(count?'<span class="badge noticeBadge">'+count+'</span>':"");
 }
 function noticePreferences(){
   const kinds=[["chat","Chat dan bantuan"],["orders",u.category==="travelDriver"?"Penjemputan TravelKita":"Pesanan dan pengiriman"],["promo","Promo dan diskon"],["driver","Tawaran tugas kurir"]];
@@ -62,7 +62,7 @@ function notificationCenter(){
   seenNotice=notices[0]?.seq||0;
   try{localStorage.setItem("pasar.seen."+id,seenNotice)}catch{}
   document.querySelectorAll("header .badge.noticeBadge").forEach(x=>x.remove());
-  return mobilePush.settings()+noticePreferences()+'<div class="noticeTools">'+B(I("volume-2")+" Uji bunyi",()=>{
+  return appRelease.card()+mobilePush.settings()+noticePreferences()+'<div class="noticeTools">'+B(I("volume-2")+" Uji bunyi",()=>{
       pasarVoice.stop();
       pasarVoice.add({text:"Suara PasarKita siap. Anda akan mendengar kabar terbaru di sini."});
     })+

@@ -68,13 +68,14 @@ function bindDeveloper(){
       if(op==="checkpoint"){prompt("Simpan bookmark pemulihan secara privat",d.bookmark);return}
       if(op==="list"){
         const labels=["Pembeli","Penjual","Kurir","PasarFood","Driver TravelKita","Produk","Pesanan"];
-        out.innerHTML='<div class="reviewStats">'+[...d.counts,d.products,d.orders].map((n,i)=>'<div>'+labels[i]+'<strong>'+n+'</strong></div>').join("")+'</div>'+travelRatePanel(d.travelRates,btn)+opsView(d,btn,contentPage)+'<h3>'+d.total+' akun ditemukan</h3><div class="devAccounts">'+
+        out.innerHTML=teamShell()+'<section data-pane="ops"><div class="reviewStats">'+[...d.counts,d.products,d.orders].map((n,i)=>'<div>'+labels[i]+'<strong>'+n+'</strong></div>').join("")+'</div>'+opsView(d,btn,contentPage)+'</section><section data-pane="rates">'+travelRatePanel(d.travelRates,btn)+'</section><section data-pane="users"><h3>'+d.total+' akun ditemukan</h3><div class="devAccounts">'+
           d.rows.map(x=>'<article class="reviewBox"><strong>#'+x.id+' · '+esc(x.name)+'</strong><p>'+esc(reviewLabels[x.category])+' '+esc(x.shop||"")+'</p>'+
           (x.id===id?"":'<details><summary>Akses · '+esc(x.access)+'</summary>'+(x.access==="Aktif"?btn("Tangguhkan 24 jam","suspend",x.id)+btn("Blokir","ban",x.id):btn("Pulihkan","restore",x.id))+'</details>')+
           (x.status==="buyer"?"":esc(reviewLabels[x.status]))+
           (x.status==="pending"?btn("Periksa dokumen","inspect",x.id,x.revision):["legacy","approved"].includes(x.status)?btn("Minta verifikasi ulang","request",x.id,x.revision):"")+'</article>').join("")+
           '</div>'+(page?btn("Sebelumnya","prev"):"")+((page+1)*25<d.total?btn("Selanjutnya","next"):"")+
-          '<details><summary>Riwayat akses terbaru</summary>'+d.logs.map(l=>'<p>'+new Date(l.at).toLocaleString("id-ID")+' · #'+l.actor+' → #'+l.subject+' · '+esc(l.event)+'</p>').join("")+'</details>';
+          '<details><summary>Riwayat akses terbaru</summary>'+d.logs.map(l=>'<p>'+new Date(l.at).toLocaleString("id-ID")+' · #'+l.actor+' → #'+l.subject+' · '+esc(l.event)+'</p>').join("")+'</details></section>';
+        bindTeam(out,f,d.fleet,f.dataset.tab||'fleet');
       }else if(op==="inspect"){
         const x=d.data;
         out.innerHTML='<article class="reviewBox"><h3>Mitra #'+target+'</h3><img alt="Dokumen KTP privat" src="'+esc(x.photo)+'"><p>'+esc(x.name)+'<br>'+esc(x.nik)+'<br>'+esc(x.address)+'</p>'+
@@ -88,7 +89,8 @@ function bindDeveloper(){
     }catch(e){f.querySelector("details").open=true;error.textContent=e.message;$("panel").scrollTop=0}
     finally{busy=false}
   }
-  f.onsubmit=e=>{e.preventDefault();page=0;run()};
+  f.querySelector(".reviewTools").oninput=()=>{f.dataset.filtered="1"};
+  f.onsubmit=e=>{e.preventDefault();page=0;if(f.dataset.filtered)f.dataset.tab="users";delete f.dataset.filtered;run()};
   out.onclick=e=>{
     const a=e.target.closest("[data-review]")?.dataset;
     if(!a||busy)return;

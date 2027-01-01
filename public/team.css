@@ -1,0 +1,64 @@
+#panel.devScreen{background:#faf5f3;--space:clamp(14px,4vw,84px)}
+#panel.devScreen .panelTop{background:#faf5f3;margin-bottom:12px}
+#devForm:not([data-tab]){max-width:680px;margin:6vh auto;padding:24px;background:white;border-radius:20px;border:1px solid #eddcd6}
+#devForm:not([data-tab]) .reviewTools,#devForm[data-tab]:not([data-tab=users]) .reviewTools{display:none}
+#devForm:not([data-tab]) button{grid-column:1/-1}
+#devForm[data-tab]:not([data-tab=users]){display:flex;justify-content:space-between;flex-wrap:wrap}
+#devForm[data-tab]:not([data-tab=users]) button{width:auto;min-height:38px;font-size:14px}
+#devForm details[open]{flex:1 0 100%}
+#devResults [hidden]{display:none!important}
+.teamNav,.teamHead,.fleetName,.fleetPages,.teamNav button,#reloadFleet{display:flex;align-items:center;gap:10px}
+.teamNav{background:white;padding:6px;border:1px solid #efdcd6;border-radius:16px;margin:15px 0 22px;gap:5px}
+.teamNav button,#reloadFleet,.fleetPages button{min-height:44px;justify-content:center;border-radius:11px;font-size:14px;padding:9px 14px;color:#744859}
+.teamNav button{flex:1}
+.teamNav button[aria-pressed=true]{background:#822347;color:white;box-shadow:0 3px 10px #8a224326}
+.teamNav svg,#reloadFleet svg{width:18px;flex-shrink:0}
+.teamHead{justify-content:space-between;flex-wrap:wrap}
+.teamHead h2{font-size:clamp(24px,3vw,34px);margin:3px 0;letter-spacing:-.04em}
+.teamHead small{font-weight:800;color:#a32b54;letter-spacing:.12em;font-size:11px}
+#fleetTime,.fleetNote,.fleetPages{color:#775e59;font-size:14px}
+#reloadFleet,.fleetPages button{background:#f9e1e7;color:#8c2345}
+#fleetStats{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin:20px 0}
+#fleetStats>div,.fleetBox{background:white;border:1px solid #eddcd6;border-radius:18px;box-shadow:0 4px 14px #51202d05}
+#fleetStats>div{padding:clamp(12px,1.4vw,22px);position:relative;color:#715456;font-size:14px}
+#fleetStats strong{display:block;font-size:30px;line-height:1.3;color:#502335}
+#fleetStats svg{position:absolute;right:14px;top:16px;color:#b04462;width:21px}
+#fleetStats>div:first-child{background:linear-gradient(120deg,#76213f,#ba3157);border:0;color:white}
+#fleetStats>div:first-child :is(strong,svg){color:white}
+.fleetBox{overflow:hidden}
+.fleetTools{padding:18px;display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}
+.fleetTools :is(input,select){width:100%;margin:0;font-size:15px;padding:12px;background:#fffaf8}
+.fleetRow{display:grid;grid-template-columns:1.35fr .85fr 1fr 1.25fr .85fr;align-items:center;padding:16px 22px;gap:10px;border-top:1px solid #f5e7e3;font-size:15px}
+.fleetLabels{background:#fcf5f3;font-size:12px;text-transform:uppercase;letter-spacing:.06em;font-weight:700;color:#785a58}
+.fleetName svg{padding:9px;background:#fae8ed;border-radius:13px;width:39px;height:39px;flex-shrink:0;color:#a02a51}
+.fleetName small{display:block;margin-top:3px}
+.fleetTag{display:inline-block;background:#f3edeb;color:#6e5a56;border-radius:22px;padding:6px 11px;font-size:13px;font-weight:bold}
+.fleetTag.working{background:#ffe3eb;color:#9c1d47}
+.fleetTag.ready{background:#eee9ff;color:#58378d}
+.fleetTag.locked{background:#fff1ce;color:#7a4405}
+.fleetPages,.fleetNote{padding:14px 20px;border-top:1px solid #f5e7e3;flex-wrap:wrap}
+#devResults [data-pane] .reviewBox{max-width:none}
+#devResults [data-pane]>button{padding:12px;color:#882845}
+.devOps h3{margin:16px 0 10px}
+@media(max-width:960px){#fleetStats{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:760px){
+.teamNav,.fleetTools,.fleetRow{display:grid;grid-template-columns:1fr 1fr}
+.teamNav button{font-size:13px;padding:7px;gap:5px}
+.fleetTools input,.fleetRow>small{grid-column:1/-1}
+.fleetTools,.fleetRow{padding:14px;font-size:14px}
+.fleetTools :is(input,select){font-size:16px;padding:9px}
+.fleetRow>:nth-child(even){text-align:right}
+.fleetLabels{display:none}
+.fleetName svg{display:none}
+#fleetStats{gap:8px;grid-template-columns:repeat(2,1fr)}
+#fleetStats svg{width:17px}
+#devForm:not([data-tab]){margin:15px auto;padding:14px}
+}
+#releasePrompt{width:min(92vw,390px);padding:26px;text-align:center;color:#482727;border:1px solid #eddcd6;border-radius:24px;background:#fffaf6}
+#releasePrompt::backdrop{background:#31152275;backdrop-filter:blur(5px)}
+#releasePrompt h2{margin:14px 0 8px;font-size:23px}
+#releasePrompt p{color:#70514c;line-height:1.5;margin:0 0 18px}
+#releasePrompt button{width:100%;min-height:46px}
+.releaseMark{display:grid;place-items:center;width:54px;height:54px;background:#ffe0e8;color:#a0214b;border-radius:18px;margin:auto}
+[data-view="alerts"]{position:relative}
+.releaseDot{position:absolute;bottom:0;right:0;background:#b92254;width:11px;height:11px;border-radius:50%;border:2px solid white}
