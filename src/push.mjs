@@ -84,7 +84,7 @@ async function deliver(db,row,notice,origin){
     const sub=JSON.parse(row.sub);
     if(sub.endpoint!==row.endpoint||!endpoints.test(row.endpoint))throw Error();
     const {headers}=await vapidHeaders(sub,{...identity(db),subject:origin});
-    const options={method:"POST",headers:{...headers,TTL:"300",Urgency:"high"},redirect:"error"};
+    const options={method:"POST",headers:{...headers,TTL:"300",Urgency:"high"},redirect:"manual"};
     if(sub.wake){
       // Send only a wake-up signal. The signed-in worker fetches redacted notices.
       options.headers.Topic="pasarkita_inbox";

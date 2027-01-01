@@ -29,7 +29,7 @@ function travelScreen(){
     const phone=/^\+?[0-9]{8,16}$/.test(r.phone||"")?'<a class="mapLink" href="tel:'+r.phone+'">Telepon pengemudi</a>':"";
     return '<section class="rideBox"><small>TravelKita #'+r.id+'</small><h3>'+states[r.state]+'</h3>'+(r.state==="open"?'<div class="rideSearch" role="status">Menunggu pengemudi sampai '+new Date(r.created+900000).toLocaleTimeString("id-ID",{hour:"2-digit",minute:"2-digit"})+'</div>':"")+route(r)+
       (r.driver!=null?'<p>'+esc(r.name)+' · '+esc(r.vehicle)+' · '+esc(r.plate)+'</p>'+phone:'<p>Permintaan berlaku 15 menit. Anda bisa kembali ke beranda sambil menunggu.</p>')+
-      timeline(r)+(!driver&&r.state==="assigned"?"<p>Tunggu di titik jemput. Periksa pelat sebelum naik.</p>":"")+
+      (r.driver!=null?gpsCard(r.id,driver,true,r.state!=="riding"):"")+timeline(r)+(!driver&&r.state==="assigned"?"<p>Tunggu di titik jemput. Periksa pelat sebelum naik.</p>":"")+
       maps(r.start,"Titik jemput")+maps(r.finish,"Tujuan")+
       (driver&&r.state==="assigned"?action(r,"arrive","Saya sudah tiba"):"")+
       (r.state==="arrived"?(driver?"<p>Menunggu konfirmasi penumpang.</p>":action(r,"board","Saya sudah naik","Nama pengemudi, mobil, dan pelat sudah sesuai?")):"")+

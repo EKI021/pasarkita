@@ -17,7 +17,7 @@ test("Web Push terenkripsi, terikat sesi dan penerima, membersihkan endpoint mat
   t.mock.method(globalThis,"fetch",async(url,opts)=>{
     assert.match(opts.headers.authorization,/^vapid /);
     assert.equal(opts.headers["content-encoding"],"aes128gcm");
-    assert.equal(opts.redirect,"error");
+    assert.equal(opts.redirect,"manual");
     assert.ok(opts.body.byteLength>100);
     sent.push(url.split("/").at(-1));
     return new Response(null,{status:url.endsWith("/b")?410:201});

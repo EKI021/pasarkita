@@ -3,7 +3,7 @@ import {travelPrice,travelRates,setTravelRates,travelSearch,roadQuote,saveQuote}
 import {initTravel,travel,travelView} from "./travel.mjs";
 import {initChat,attachment,room,chatSocket,wakeChat} from "./chat.mjs";
 import {initPush,pushAction,queuePush,flushPush,noticeKind,deviceNotice} from "./push.mjs";
-import {track} from "./tracking.mjs";
+import {track,sendSOS,gpsKey} from "./tracking.mjs";
 import {factor,initOps,restricted,report,operate,overview} from "./ops.mjs";
 
 import {snapshot,media as cloudMedia} from "./cloud.mjs";
@@ -68,6 +68,8 @@ export class Market extends DurableObject {
     db.exec("CREATE TABLE IF NOT EXISTS notices(seq INTEGER PRIMARY KEY AUTOINCREMENT,audience TEXT,label TEXT,view TEXT,ref INTEGER,time INTEGER)");
     db.exec("CREATE INDEX IF NOT EXISTS notices_by_user ON notices(audience,seq)");
     db.exec("CREATE TABLE IF NOT EXISTS resets(uid INTEGER PRIMARY KEY, digest TEXT UNIQUE, expires INTEGER)");
+    db.exec("CREATE TABLE IF NOT EXISTS fleet_sos(id INTEGER PRIMARY KEY AUTOINCREMENT,driver INTEGER,kind TEXT,job INTEGER,at INTEGER,closed INTEGER,actor INTEGER)");
+    db.exec("CREATE INDEX IF NOT EXISTS fleet_sos_open ON fleet_sos(closed,id)");
     this.config43=env;initOps(db);initPush(db);initChat(db);initTravel(db);
     this.policy=setupReview(db,env);
     this.supportEmail=(env.SUPPORT_EMAIL||"opasarkita@gmail.com").trim().toLowerCase();
@@ -256,7 +258,7 @@ async function beginActivation(profile, res) {
         b &&
           !Array.isArray(b) &&
           (!a ||
-            "travel room noticePref mobilePush tracking report developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
+            "travel room noticePref mobilePush tracking sos report developer applyPartner hours editProfile revokeOthers privacy sound discount deleteProduct nearby forgot reset google verify resend login register logout address places shop kitchen fav cart product stock pickup dispatch quote pay approve reject availability driverSettings decline arrive claim delivered proof settle checkout chat cancel step review social"
               .split(" ")
               .includes(a)),
       );
@@ -325,7 +327,7 @@ async function beginActivation(profile, res) {
       }
       if(a==="tracking"){
         check(limit("tracking:"+id,40),"Tunggu sebentar sebelum memperbarui GPS.");
-        return res.json(track(this.livePins??=new Map(),read(),id,b,check,now()));
+        return res.json(track(this.livePins??=new Map(),read(),id,b,check,now(),db));
       }
       if(a==="proof"){
         const order=read().orders.find(o=>o.id===b.id);
@@ -479,16 +481,32 @@ async function beginActivation(profile, res) {
       }
 
       const env=this.config43;
+      const monitor=state=>({...fleet(db,state,b,now(),this.livePins),
+        sos:db.prepare("SELECT id,driver,kind,job,at FROM fleet_sos WHERE closed IS NULL ORDER BY id LIMIT 50").all()});
       if(a==="developer"){
         const actor=read().users[id];
         check(this.policy.admin(actor,id)&&this.policy.valid(b.secret),"Akses developer ditolak.");
         check(limit("dev:"+id,100),"Tunggu sebentar.");
         if(!db.prepare("SELECT actor FROM factor WHERE actor=? AND session=? AND until>?").get(id,sha(token+env.DEVELOPER_TOTP),now())){
-          check(b.op!=="fleet","Sesi berakhir. Masukkan kode Authenticator baru.");
+          check(!["fleet","driverRoute","ackSOS"].includes(b.op),"Sesi berakhir. Masukkan kode Authenticator baru.");
           check(limit("totp:"+id,6),"Tunggu sebelum mencoba kode baru.");
         }
         factor(db,env,id,token,b.code,check);
-        if(b.op==="fleet")return res.json(fleet(db,read(),b));
+        if(b.op==="fleet")return res.json(monitor(read()));
+        if(b.op==="ackSOS"){
+          check(Number.isSafeInteger(b.alert));
+          db.prepare("UPDATE fleet_sos SET closed=?,actor=? WHERE id=? AND closed IS NULL").run(now(),id,b.alert);
+          return res.json({saved:true});
+        }
+        if(b.op==="driverRoute"){
+          check(limit("fleetRoute:"+id,12)&&limit("osrm:fleet",1,1000),"Tunggu sebelum meminta rute berikutnya.");
+          const locate=()=>monitor(read()).drivers.find(x=>x.id===b.driver)?.jobs.find(j=>j.id===b.job&&j.service===b.serviceId)?.gps;
+          const g=locate();
+          check(g&&g.age<20000,"GPS belum diperbarui.");
+          const route=await roadQuote({start:g.pin,finish:g.target,origin:"Driver",destination:"Tujuan"},env,check,str,()=>limit("osrm:backup",1,1000));
+          check(current()===id&&locate()?.target===g.target&&db.prepare("SELECT actor FROM factor WHERE actor=? AND session=? AND until>?").get(id,sha(token+env.DEVELOPER_TOTP),now()),"Sesi atau tujuan berubah.");
+          return res.json({path:route.path,meters:route.meters,seconds:route.seconds,traffic:route.traffic});
+        }
         check(!["fund","reconcile"].includes(b.op),"Setoran dilakukan langsung antara toko dan kurir.");
         if(b.op==="checkpoint"){
           const bookmark=await ctx.storage.getCurrentBookmark();
@@ -560,6 +578,11 @@ async function beginActivation(profile, res) {
       if (a === "logout") id = null;
       u = users[id] || user("Masuk");
       check(!restricted(u),"Akun dibatasi. Hubungi pengelola.");
+      if(a==="sos"){
+        check(limit("sos:"+id,5),"SOS terlalu sering. Hubungi layanan darurat setempat.");
+        sendSOS(db,s,id,b,this.policy,check,now());
+        quote={sent:true};return;
+      }
       if(a==="travel"&&b.op==="request")check(limit("travel:"+id,5),"Tunggu sebentar sebelum memesan kembali.");
       if(a==="travel"||a==="claim")travel(db,s,id,b,check,str);
       if(a==="report")report(db,s,id,b,check,str);
@@ -574,7 +597,7 @@ async function beginActivation(profile, res) {
       }
       if(a==="developer"||a==="applyPartner"){
         quote=review({db,s,id,b,policy:this.policy,check,str});
-        if(a==="developer"&&b.op==="list")Object.assign(quote,overview(db,s,b),{fleet:fleet(db,s),travelRates:travelRates(s.travelRates)});
+        if(a==="developer"&&b.op==="list")Object.assign(quote,overview(db,s,b),{fleet:monitor(s),travelRates:travelRates(s.travelRates)});
         if(quote)return;
       }
       if(blocked(u))check(!["product","stock","discount","claim"].includes(a)&&
@@ -754,6 +777,7 @@ async function beginActivation(profile, res) {
       if(a==="developer"&&b.op==="list"&&env.ANALYTICS){
         try{await snapshot(env.ANALYTICS,s);quote.synced=true}catch{quote.synced=false}
       }
+      if(a==="travel"&&["finish","cancel"].includes(b.op))this.livePins?.delete(gpsKey(true,b.tripId));
       if(a==="delivered"||a==="cancel")this.livePins?.delete(b.id);
       if(quote)return res.json(quote);
       if (auth || a === "logout") {
