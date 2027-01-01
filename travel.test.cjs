@@ -105,3 +105,35 @@ test("TravelKita Pulai Payung–Sawah Lebar: cadangan saat layanan gagal dan pes
  await assert.rejects(quote(()=>false),/sementara tidak tersedia/);
  assert.equal(mock.mock.callCount(),4);
 });
+
+test("Worker TravelKita memakai fetch asli, menolak pengalihan dan mencoba rute cadangan",async t=>{
+  const {Miniflare,convertV4MiniflareOptions}=require("miniflare");
+  const script=require("esbuild").buildSync({
+    stdin:{resolveDir:__dirname,contents:`
+      import {roadQuote,travelSearch} from "./src/routes.mjs";
+      const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+      export default {async fetch(){
+        try {
+          const q=await roadQuote({start:"-2.99361,101.49056",finish:"-3.80044,102.26554"},{},check,String);
+          await travelSearch({input:"Bengkulu"},check,String);
+          return Response.json(q.price);
+        }catch(e){return Response.json(e.message)}
+      }};
+    `},platform:"node",format:"esm",bundle:true,write:false
+  }).outputFiles[0].text;
+  const hosts=[];
+  const mf=new Miniflare(convertV4MiniflareOptions({
+    modules:true,script,compatibilityDate:"2026-10-01",compatibilityFlags:["nodejs_compat"],
+    outboundService:req=>{
+      const host=new URL(req.url).hostname;
+      hosts.push(host);
+      if(host==="router.project-osrm.org")return Response.redirect("https://unexpected.invalid/",302);
+      if(host==="photon.komoot.io")return Response.json({features:[]});
+      return Response.json({code:"Ok",routes:[{distance:170310,duration:7500,
+        geometry:{coordinates:[[101.49056,-2.99361],[102.26554,-3.80044]]}}]});
+    }
+  }));
+  t.after(()=>mf.dispose());
+  assert.equal(await (await mf.dispatchFetch("https://example.test/")).json(),430000);
+  assert.deepEqual(hosts,["router.project-osrm.org","routing.openstreetmap.de","photon.komoot.io"]);
+});

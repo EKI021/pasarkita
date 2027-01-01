@@ -1,4 +1,4 @@
-# TravelKita v4.7.4
+# TravelKita v4.7.5
 
 Pilih saran wilayah Indonesia atau alamat dari Photon atau tentukan pin dengan GPS dan peta. Pastikan titik A dan B sesuai. Jarak, waktu, dan harga dihitung server untuk rute mobil. Tarif berlaku tiga menit sejak perhitungan. Pesanan terbuka selama 15 menit. Bayar tunai di tujuan. Pesanan lama tetap menggunakan nilai saat dipesan.
 
@@ -35,3 +35,5 @@ Hasil bertanda Pusat wilayah menunjukkan perkiraan lokasi. Perbesar peta dan ges
 Indeks di public/geo berasal dari [GeoNames Indonesia](https://download.geonames.org/export/dump/ID.zip) © [GeoNames](https://www.geonames.org/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Nama dan koordinat disaring, dilengkapi informasi wilayah dari public/wilayah-2025.json, lalu dipisah berdasarkan huruf awal. Indeks sudah disertakan. Untuk membuat ulang, ekstrak ID.txt dan jalankan `python3 scripts/travel-index.py ID.txt`.
 
 Jika OSRM utama gagal merespons atau datanya rusak, TravelKita mencoba OSRM routing.openstreetmap.de, maksimal sekali per detik per Market. Kedua layanan publik hanya untuk uji terbatas. Respons NoRoute atau NoSegment meminta pengguna memeriksa akses jalan. Jika layanan tidak tersedia, kedua pin tetap terlihat selama formulir terbuka. Tarif hanya dibuat dari rute jalan yang lolos pemeriksaan.
+
+Worker menggunakan redirect manual untuk pencarian dan rute. Respons pengalihan tidak diikuti. Uji Miniflare menjalankan fetch bawaan Worker dan menyimulasikan respons di batas jaringan.

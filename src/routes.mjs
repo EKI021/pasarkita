@@ -2,7 +2,7 @@ import {point,fare} from "./delivery.mjs";
 
 async function get(url,provider){
   try{
-    const r=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(provider?6500:8500),
+    const r=await fetch(url,{redirect:"manual",signal:AbortSignal.timeout(provider?6500:8500),
       headers:{"User-Agent":"PasarKita-TravelKita/4 (+https://pasarkita.myskill.workers.dev)","Accept":"application/json"}});
     if(provider&&!r.ok)console.warn("TravelKita",provider,r.status);
     if(provider&&r.status===400)return await r.json();
